@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
-# Tests staging in the cluster: the app works, and what should be blocked is blocked.
+# Tests the app in the cluster: it works, and what should be blocked is blocked.
+# Usage: tests/k8s.sh [staging|prod]
 # Run scripts/k8s-up.sh first. It creates its own user and deletes it at the end.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-api=http://localhost:3100/api
-k() { kubectl --context k3d-chat -n staging "$@"; }
+env=${1:-staging}
+case $env in
+    staging) api=http://localhost:3100/api other=prod ;;
+    prod) api=http://localhost:3200/api other=staging ;;
+    *) echo "usage: $0 [staging|prod]" >&2; exit 2 ;;
+esac
+k() { kubectl --context k3d-chat -n "$env" "$@"; }
 
 failed=0
 check() { # check DESCRIPTION EXPECTED ACTUAL
@@ -15,7 +21,7 @@ status() { send -o /dev/null -w '%{http_code}' "$@" || true; }
 id_of() { grep -o '"id":[0-9]*' | head -1 | cut -d: -f2; }
 
 for _ in $(seq 30); do [ "$(status $api/read/stats)" = 200 ] && break; sleep 1; done
-[ "$(status $api/read/stats)" = 200 ] || { echo "FAIL  staging does not answer at $api"; exit 1; }
+[ "$(status $api/read/stats)" = 200 ] || { echo "FAIL  $env does not answer at $api"; exit 1; }
 
 echo "# the app works"
 name="k8s-$$-$RANDOM"
@@ -82,6 +88,11 @@ check "write-service -> Kubernetes API" blocked "$(from_bash write-service "$kub
 check "db            -> internet" blocked \
     "$(k exec db-0 -- timeout 3 bash -c '</dev/tcp/1.1.1.1/443' 2>/dev/null && echo open || echo blocked)"
 
+other_db=$(kubectl --context k3d-chat -n $other get service db -o jsonpath='{.spec.clusterIP}' 2>/dev/null || true)
+if [ -n "$other_db" ]; then
+    check "read-service  -> the $other db" blocked "$(from_bash read-service "$other_db" 5432)"
+fi
+
 echo "# quantum-safe encryption"
 # Prints the key exchange that a TLS server agrees to when offered GROUPS, or "refused".
 tls_group() { # tls_group POD GROUPS S_CLIENT_ARGS...
@@ -120,13 +131,13 @@ can() { # can NAMESPACE VERB THING: may the part of Argo CD that deploys do this
     kubectl --context k3d-chat -n "$1" auth can-i "$2" "$3" \
         --as system:serviceaccount:argocd:argocd-application-controller 2>/dev/null || true
 }
-check "staging matches GitHub" "Synced Healthy" \
-    "$(argo get application staging -o jsonpath='{.status.sync.status} {.status.health.status}')"
-check "it may deploy to staging" yes "$(can staging update deployments)"
-check "it cannot read the app's secrets" no "$(can staging get secrets)"
-check "it cannot open a shell in the app" no "$(can staging create pods/exec)"
+check "$env matches GitHub" "Synced Healthy" \
+    "$(argo get application "$env" -o jsonpath='{.status.sync.status} {.status.health.status}')"
+check "it may deploy to $env" yes "$(can "$env" update deployments)"
+check "it cannot read the app's secrets" no "$(can "$env" get secrets)"
+check "it cannot open a shell in the app" no "$(can "$env" create pods/exec)"
 check "it cannot deploy outside staging and prod" no "$(can kube-system create deployments)"
-check "it cannot give itself more rights" no "$(can staging create rolebindings)"
+check "it cannot give itself more rights" no "$(can "$env" create rolebindings)"
 check "its default project allows nothing" "" \
     "$(argo get appproject default -o jsonpath='{.spec.sourceRepos[*]}{.spec.destinations[*]}{.spec.clusterResourceWhitelist[*]}')"
 # The old page keeps running meanwhile, because the new image does not exist.

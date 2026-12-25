@@ -113,7 +113,8 @@ Needs [k3d](https://k3d.io) and kubectl. The cluster runs inside Docker on this 
 
 ```sh
 scripts/k8s-up.sh   # create the cluster and Argo CD, which runs the app in staging
-tests/k8s.sh        # check that it works, and that what should be blocked is blocked
+tests/k8s.sh        # check staging: it works, and what should be blocked is blocked
+tests/k8s.sh prod   # the same for prod
 ```
 
 Staging is at http://localhost:3100. It has its own database, passwords and certificates.
@@ -121,6 +122,10 @@ Staging is at http://localhost:3100. It has its own database, passwords and cert
 How a change gets there: merge to `main` -> CI tests it, publishes the images and updates the
 `staging` branch -> Argo CD, inside the cluster, sees the branch change and updates the app.
 Nothing on the internet needs a way in to this computer.
+
+**Releasing to prod** (http://localhost:3200): CI also opens a pull request called "Release ... to prod".
+Merging it updates the `prod` branch, and Argo CD updates the app with the same images as staging.
+To go back, press "Revert" on that pull request and merge the result. This does not undo changes to the data.
 
 | Lock | Where |
 |---|---|

@@ -70,13 +70,14 @@ jobs:
 
   # Only after a merge to main, and only if every check above passed.
   publish:
-    name: Publish images and update staging
+    name: Publish images, update staging, offer a release
     if: github.event_name == 'push'
     needs: [secrets, backend, mcp-server, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions: # this job only; everything else stays read-only
-      contents: write # the staging branch
+      contents: write # the staging and release branches
+      pull-requests: write # the release pull request
       packages: write # the images
     env:
       REPO: ghcr.io/${{ github.repository_owner }}
@@ -98,8 +99,33 @@ jobs:
       - name: Point the staging branch at the new images
         run: |
           sed -i "s/newTag: [^ ]*/newTag: $GITHUB_SHA/" k8s/staging/kustomization.yaml
-          test "$(grep -c "newTag: $GITHUB_SHA" k8s/staging/kustomization.yaml)" = 3
+          test "$(grep -c "newTag: $GITHUB_SHA" k8s/staging/kustomization.yaml)" = 3 # all three images
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -am "Staging: use images from $GITHUB_SHA"
           git push --force origin HEAD:refs/heads/staging
+      # Same images as staging. Nothing reaches prod until a person merges this.
+      # The prod branch holds only the files that Argo CD reads.
+      - name: Open a pull request to release this version to prod
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sed -i "s/newTag: [^ ]*/newTag: $GITHUB_SHA/" k8s/prod/kustomization.yaml
+          test "$(grep -c "newTag: $GITHUB_SHA" k8s/prod/kustomization.yaml)" = 3
+          git commit -am "Prod: use images from $GITHUB_SHA"
+          version=$(git rev-parse HEAD)
+          git fetch origin prod
+          git switch --detach FETCH_HEAD
+          git rm -rq --ignore-unmatch k8s db db-config
+          git checkout "$version" -- k8s db db-config
+          if git diff --cached --quiet; then echo "prod already has this version"; exit 0; fi
+          title="Release ${GITHUB_SHA::7} to prod"
+          git commit -m "$title"
+          git push --force origin HEAD:refs/heads/release
+          body="Merging this updates prod to the version that is in staging now: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA"
+          open=$(gh pr list --base prod --head release --state open --json number --jq '.[0].number')
+          if [ -n "$open" ]; then
+            gh pr edit "$open" --title "$title" --body "$body"
+          else
+            gh pr create --base prod --head release --title "$title" --body "$body"
+          fi
