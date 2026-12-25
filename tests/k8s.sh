@@ -76,6 +76,20 @@ check "write-service -> Kubernetes API" blocked "$(from_bash write-service "$kub
 check "db            -> internet" blocked \
     "$(k exec db-0 -- timeout 3 bash -c '</dev/tcp/1.1.1.1/443' 2>/dev/null && echo open || echo blocked)"
 
+echo "# quantum-safe encryption"
+# Prints the key exchange that a TLS server agrees to when offered GROUPS, or "refused".
+tls_group() { # tls_group POD GROUPS S_CLIENT_ARGS...
+    local pod=$1 groups=$2; shift 2
+    k exec "$pod" -- timeout 5 openssl s_client -groups "$groups" "$@" </dev/null 2>/dev/null |
+        sed -n 's/^Negotiated TLS1.3 group: //p' | grep -v '<NULL>' || echo refused
+}
+check "Postgres uses post-quantum key exchange" X25519MLKEM768 \
+    "$(tls_group db-0 X25519MLKEM768:X25519 -starttls postgres -connect localhost:5432)"
+check "Postgres refuses the older key exchange" refused \
+    "$(tls_group db-0 X25519 -starttls postgres -connect localhost:5432)"
+check "the MCP server uses post-quantum key exchange" X25519MLKEM768 \
+    "$(tls_group deploy/mcp-server X25519MLKEM768:X25519 -connect localhost:8000)"
+
 echo "# the other locks"
 check "MCP refuses a missing token" 401 "$(k exec deploy/mcp-server -- python -c "
 import ssl, urllib.request, urllib.error

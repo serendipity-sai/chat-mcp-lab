@@ -15,8 +15,11 @@ services:
       - -c
       - install -o postgres -m 600 /certs/db.key /tmp/db.key && exec docker-entrypoint.sh "$$@"
       - --
+    # X25519MLKEM768 is a post-quantum key exchange: traffic recorded today cannot be
+    # decrypted later with a quantum computer. Postgres refuses anything older.
     command: >-
-      postgres -c ssl=on -c ssl_cert_file=/certs/db.crt -c ssl_key_file=/tmp/db.key
+      postgres -c ssl=on -c ssl_min_protocol_version=TLSv1.3 -c ssl_groups=X25519MLKEM768
+      -c ssl_cert_file=/certs/db.crt -c ssl_key_file=/tmp/db.key
       -c hba_file=/etc/postgresql/pg_hba.conf
     volumes:
       - db-data:/var/lib/postgresql
