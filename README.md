@@ -107,6 +107,31 @@ The certificates last 825 days. To replace them, delete `certs/`, run `scripts/s
 then `docker compose up -d --force-recreate`. To change a database password, edit `.env`, then
 `docker compose up -d db && scripts/apply-db-passwords.sh && docker compose up -d`.
 
+## Run it on Kubernetes
+
+Needs [k3d](https://k3d.io) and kubectl. The cluster runs inside Docker on this computer.
+
+```sh
+scripts/k8s-staging.sh   # create the cluster, build the app, run it in staging
+tests/k8s.sh             # check that it works, and that what should be blocked is blocked
+```
+
+Staging is at http://localhost:3100. It has its own database, passwords and certificates.
+
+| Lock | Where |
+|---|---|
+| Ports open on this computer only | `k8s/cluster.yaml` |
+| No root, no extra privileges, read-only files | `k8s/namespaces.yaml`, `k8s/base/lockdown.yaml` |
+| All traffic blocked except the listed paths; no internet | `k8s/base/network-policies.yaml` |
+| Each program gets only the secrets it needs | `scripts/k8s-secrets.sh` |
+| Limits on memory, CPU and disk | `k8s/base/limits.yaml` |
+
+```sh
+kubectl --context k3d-chat -n staging get pods
+k3d cluster stop chat     # and later: k3d cluster start chat
+k3d cluster delete chat   # deletes the staging data too
+```
+
 ## Things to try
 
 - Add a tool `most_active_user` to `server.py`, then `docker compose up --build -d mcp-server`.

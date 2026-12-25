@@ -1,0 +1,13 @@
+# "restricted" makes Kubernetes itself refuse any pod that runs as root, asks for
+# extra privileges, or touches the host. It applies to everything in the namespace.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: staging
+  labels: { pod-security.kubernetes.io/enforce: restricted }
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: prod
+  labels: { pod-security.kubernetes.io/enforce: restricted }

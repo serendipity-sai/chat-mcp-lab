@@ -1,0 +1,54 @@
+apiVersion: v1
+kind: Service
+metadata: { name: db }
+spec:
+  selector: { app: db }
+  ports: [{ port: 5432 }]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: db }
+spec:
+  serviceName: db
+  selector: { matchLabels: { app: db } }
+  template:
+    metadata: { labels: { app: db } }
+    spec:
+      securityContext: { runAsUser: 999, runAsGroup: 999, fsGroup: 999 } # "postgres" in this image
+      containers:
+        - name: db
+          image: postgres:18
+          args:
+            - postgres
+            - -cssl=on
+            - -cssl_cert_file=/certs/tls.crt
+            - -cssl_key_file=/certs/tls.key
+            - -chba_file=/etc/postgresql/pg_hba.conf
+          env:
+            - { name: POSTGRES_DB, value: chat }
+          envFrom: [{ secretRef: { name: db-passwords } }]
+          ports: [{ containerPort: 5432 }]
+          readinessProbe:
+            exec: { command: [pg_isready, -h, 127.0.0.1, -U, chat_reader, -d, chat] }
+            periodSeconds: 3
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { cpu: "1", memory: 512Mi }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql }
+            - { name: init, mountPath: /docker-entrypoint-initdb.d }
+            - { name: config, mountPath: /etc/postgresql }
+            - { name: certs, mountPath: /certs }
+            - { name: tmp, mountPath: /tmp }
+            - { name: run, mountPath: /var/run/postgresql }
+      volumes:
+        - { name: init, configMap: { name: db-init } }
+        - { name: config, configMap: { name: db-config } }
+        - { name: certs, secret: { secretName: db-tls, defaultMode: 0440 } }
+        - { name: tmp, emptyDir: {} }
+        - { name: run, emptyDir: {} }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 1Gi } }

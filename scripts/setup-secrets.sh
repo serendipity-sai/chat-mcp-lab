@@ -4,7 +4,7 @@
 #   certs/  a private certificate authority (CA) plus certificates for db and mcp-server
 # Safe to run again: it never replaces files that exist.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "${SECRETS_DIR:-$(dirname "$0")/..}" # k8s-secrets.sh sets SECRETS_DIR
 umask 077
 
 add() { # add NAME VALUE to .env unless it is already there

@@ -1,0 +1,19 @@
+# A bug or a break-in cannot use up the whole computer.
+apiVersion: v1
+kind: LimitRange
+metadata: { name: defaults }
+spec:
+  limits:
+    - type: Container
+      defaultRequest: { cpu: 25m, memory: 64Mi }
+      default: { cpu: 500m, memory: 256Mi }
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata: { name: total }
+spec:
+  hard:
+    limits.cpu: "6"
+    limits.memory: 3Gi
+    pods: "15"
+    requests.storage: 5Gi
