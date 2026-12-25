@@ -1,0 +1,35 @@
+# Not published outside the cluster. To use it from this computer:
+#   kubectl --context k3d-chat -n staging port-forward deploy/mcp-server 8000:8000
+apiVersion: v1
+kind: Service
+metadata: { name: mcp-server }
+spec:
+  selector: { app: mcp-server }
+  ports: [{ port: 8000 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: mcp-server }
+spec:
+  selector: { matchLabels: { app: mcp-server } }
+  template:
+    metadata: { labels: { app: mcp-server } }
+    spec:
+      securityContext: { runAsUser: 65534, runAsGroup: 65534, fsGroup: 65534 }
+      containers:
+        - name: mcp-server
+          image: ghcr.io/serendipity-sai/chat-mcp-server
+          env:
+            - { name: HOST, value: 0.0.0.0 }
+            - { name: READ_SERVICE_URL, value: "http://read-service:8080" }
+            - { name: TLS_CERT, value: /certs/tls.crt }
+            - { name: TLS_KEY, value: /certs/tls.key }
+            - name: MCP_TOKEN
+              valueFrom: { secretKeyRef: { name: mcp-token, key: token } }
+          ports: [{ containerPort: 8000 }]
+          readinessProbe:
+            tcpSocket: { port: 8000 }
+            periodSeconds: 3
+          volumeMounts: [{ name: certs, mountPath: /certs }]
+      volumes:
+        - { name: certs, secret: { secretName: mcp-server-tls, defaultMode: 0440 } }

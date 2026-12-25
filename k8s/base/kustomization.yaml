@@ -1,0 +1,17 @@
+# The whole app, for any environment. k8s/staging adds what is specific to staging.
+# The Secrets are not here: scripts/k8s-secrets.sh creates them inside the cluster.
+resources:
+  - ../../db
+  - ../../db-config
+  - db.yaml
+  - backend.yaml
+  - mcp-server.yaml
+  - ui.yaml
+  - network-policies.yaml
+  - limits.yaml
+patches:
+  - target: { kind: Deployment|StatefulSet }
+    patch: | # stated, so that Argo CD also undoes scaling by hand
+      - { op: add, path: /spec/replicas, value: 1 }
+  - path: lockdown.yaml
+    target: { kind: Deployment|StatefulSet }

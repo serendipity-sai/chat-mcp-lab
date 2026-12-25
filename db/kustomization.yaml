@@ -1,0 +1,4 @@
+# Lets k8s/base use these files without copying them.
+configMapGenerator:
+  - name: db-init
+    files: [01-schema.sql, 02-passwords.sh]

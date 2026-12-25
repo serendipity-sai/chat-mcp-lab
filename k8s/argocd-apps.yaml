@@ -1,0 +1,52 @@
+# What Argo CD deploys, and from where.
+# The built-in "default" project allows everything, so it is emptied.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata: { name: default, namespace: argocd }
+spec: { sourceRepos: [], destinations: [], clusterResourceWhitelist: [] }
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata: { name: chat, namespace: argocd }
+spec:
+  sourceRepos: [https://github.com/serendipity-sai/chat-mcp-lab.git]
+  destinations:
+    - { server: https://kubernetes.default.svc, namespace: staging }
+    - { server: https://kubernetes.default.svc, namespace: prod }
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist: # anything else in Git is refused
+    - { group: "", kind: ConfigMap }
+    - { group: "", kind: Service }
+    - { group: "", kind: LimitRange }
+    - { group: "", kind: ResourceQuota }
+    - { group: apps, kind: Deployment }
+    - { group: apps, kind: StatefulSet }
+    - { group: networking.k8s.io, kind: NetworkPolicy }
+---
+# The staging branch is written by CI after every merge to main.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: { name: staging, namespace: argocd }
+spec:
+  project: chat
+  source:
+    repoURL: https://github.com/serendipity-sai/chat-mcp-lab.git
+    targetRevision: staging
+    path: k8s/staging
+  destination: { server: https://kubernetes.default.svc, namespace: staging }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true } # also undo changes made by hand
+---
+# The prod branch only changes when a person merges a release pull request.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: { name: prod, namespace: argocd }
+spec:
+  project: chat
+  source:
+    repoURL: https://github.com/serendipity-sai/chat-mcp-lab.git
+    targetRevision: prod
+    path: k8s/prod
+  destination: { server: https://kubernetes.default.svc, namespace: prod }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }

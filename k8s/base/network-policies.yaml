@@ -1,0 +1,98 @@
+# Who may talk to whom. The first policy blocks everything, in both directions,
+# including the internet. Each one after it opens a single path.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: deny-all }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+# Everyone may look up names in the cluster's DNS.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: dns }
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+---
+# db: only from the Rust services. It may not start connections itself.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: db }
+spec:
+  podSelector: { matchLabels: { app: db } }
+  ingress:
+    - from: [{ podSelector: { matchLabels: { uses-db: "true" } } }]
+      ports: [{ port: 5432 }]
+---
+# The Rust services may call the database, and nothing else.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: backend-to-db }
+spec:
+  podSelector: { matchLabels: { uses-db: "true" } }
+  policyTypes: [Egress]
+  egress:
+    - to: [{ podSelector: { matchLabels: { app: db } } }]
+      ports: [{ port: 5432 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: backend-from-ui }
+spec:
+  podSelector: { matchLabels: { uses-db: "true" } }
+  ingress:
+    - from: [{ podSelector: { matchLabels: { app: ui } } }]
+      ports: [{ port: 8080 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: read-service-from-mcp }
+spec:
+  podSelector: { matchLabels: { app: read-service } }
+  ingress:
+    - from: [{ podSelector: { matchLabels: { app: mcp-server } } }]
+      ports: [{ port: 8080 }]
+---
+# ui: from this computer (through k3d's network, see cluster.yaml), not from other pods.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: ui }
+spec:
+  podSelector: { matchLabels: { app: ui } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ ipBlock: { cidr: 172.28.0.0/24 } }]
+      ports: [{ port: 80 }]
+  egress:
+    - to: [{ podSelector: { matchLabels: { uses-db: "true" } } }]
+      ports: [{ port: 8080 }]
+---
+# mcp-server: only from the agent, and only to the read-service.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: mcp-server }
+spec:
+  podSelector: { matchLabels: { app: mcp-server } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ podSelector: { matchLabels: { app: agent } } }]
+      ports: [{ port: 8000 }]
+  egress:
+    - to: [{ podSelector: { matchLabels: { app: read-service } } }]
+      ports: [{ port: 8080 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: agent }
+spec:
+  podSelector: { matchLabels: { app: agent } }
+  policyTypes: [Egress]
+  egress:
+    - to: [{ podSelector: { matchLabels: { app: mcp-server } } }]
+      ports: [{ port: 8000 }]
