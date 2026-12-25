@@ -1,6 +1,6 @@
 namespace: staging
 resources: [../base]
-images: # "local" = built on this computer by scripts/k8s-staging.sh
+images: # CI replaces "local" on the staging branch, which is what Argo CD reads
   - { name: ghcr.io/serendipity-sai/chat-backend, newTag: local }
   - { name: ghcr.io/serendipity-sai/chat-mcp-server, newTag: local }
   - { name: ghcr.io/serendipity-sai/chat-ui, newTag: local }

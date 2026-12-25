@@ -10,5 +10,8 @@ resources:
   - network-policies.yaml
   - limits.yaml
 patches:
+  - target: { kind: Deployment|StatefulSet }
+    patch: | # stated, so that Argo CD also undoes scaling by hand
+      - { op: add, path: /spec/replicas, value: 1 }
   - path: lockdown.yaml
     target: { kind: Deployment|StatefulSet }
