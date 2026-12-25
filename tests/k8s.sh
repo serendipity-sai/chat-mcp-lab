@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests staging in the cluster: the app works, and what should be blocked is blocked.
-# Run scripts/k8s-staging.sh first. It creates its own user and deletes it at the end.
+# Run scripts/k8s-up.sh first. It creates its own user and deletes it at the end.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 api=http://localhost:3100/api
@@ -14,6 +14,9 @@ send() { curl -s -m 10 -H 'Content-Type: application/json' "$@"; }
 status() { send -o /dev/null -w '%{http_code}' "$@" || true; }
 id_of() { grep -o '"id":[0-9]*' | head -1 | cut -d: -f2; }
 
+for _ in $(seq 30); do [ "$(status $api/read/stats)" = 200 ] && break; sleep 1; done
+[ "$(status $api/read/stats)" = 200 ] || { echo "FAIL  staging does not answer at $api"; exit 1; }
+
 echo "# the app works"
 name="k8s-$$-$RANDOM"
 user=$(send $api/user/users -d "{\"name\":\"$name\"}" | id_of)
@@ -22,6 +25,9 @@ message=$(send $api/write/messages -d "{\"user_id\":$user,\"body\":\"hello\"}" |
 check "a message can be sent and read" 1 "$(send "$api/read/messages?author=$name" | grep -c '"body":"hello"')"
 check "a message can be deleted" 204 "$(status -X DELETE $api/write/messages/$message)"
 
+# The agent image is only used here, so it is built here.
+docker build -q -t ghcr.io/serendipity-sai/chat-agent:local agent >/dev/null
+k3d image import -c chat ghcr.io/serendipity-sai/chat-agent:local >/dev/null 2>&1
 k delete pod test-agent --ignore-not-found >/dev/null
 k apply -f - >/dev/null <<'YAML'
 apiVersion: v1
@@ -107,5 +113,27 @@ check "Secrets are encrypted on disk" 1 \
     "$(docker exec k3d-chat-server-0 k3s secrets-encrypt status | grep -c 'Encryption Status: Enabled')"
 check "ports are open on this computer only" "" \
     "$(docker ps --filter label=k3d.cluster=chat --format '{{.Ports}}' | tr ',' '\n' | grep -- '->' | grep -v '127\.0\.0\.1:' || true)"
+
+echo "# Argo CD"
+argo() { kubectl --context k3d-chat -n argocd "$@"; }
+can() { # can NAMESPACE VERB THING: may the part of Argo CD that deploys do this?
+    kubectl --context k3d-chat -n "$1" auth can-i "$2" "$3" \
+        --as system:serviceaccount:argocd:argocd-application-controller 2>/dev/null || true
+}
+check "staging matches GitHub" "Synced Healthy" \
+    "$(argo get application staging -o jsonpath='{.status.sync.status} {.status.health.status}')"
+check "it may deploy to staging" yes "$(can staging update deployments)"
+check "it cannot read the app's secrets" no "$(can staging get secrets)"
+check "it cannot open a shell in the app" no "$(can staging create pods/exec)"
+check "it cannot deploy outside staging and prod" no "$(can kube-system create deployments)"
+check "it cannot give itself more rights" no "$(can staging create rolebindings)"
+check "its default project allows nothing" "" \
+    "$(argo get appproject default -o jsonpath='{.spec.sourceRepos[*]}{.spec.destinations[*]}{.spec.clusterResourceWhitelist[*]}')"
+# The old page keeps running meanwhile, because the new image does not exist.
+image() { k get deployment ui -o jsonpath='{.spec.template.spec.containers[0].image}'; }
+before=$(image)
+k set image deployment/ui ui=ghcr.io/serendipity-sai/chat-ui:changed-by-hand >/dev/null
+for _ in $(seq 30); do [ "$(image)" = "$before" ] && break; sleep 1; done
+check "it undoes a change made by hand" "$before" "$(image)"
 
 [ $failed = 0 ] && echo "all good" || exit 1

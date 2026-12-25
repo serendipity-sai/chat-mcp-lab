@@ -112,11 +112,15 @@ then `docker compose up -d --force-recreate`. To change a database password, edi
 Needs [k3d](https://k3d.io) and kubectl. The cluster runs inside Docker on this computer.
 
 ```sh
-scripts/k8s-staging.sh   # create the cluster, build the app, run it in staging
-tests/k8s.sh             # check that it works, and that what should be blocked is blocked
+scripts/k8s-up.sh   # create the cluster and Argo CD, which runs the app in staging
+tests/k8s.sh        # check that it works, and that what should be blocked is blocked
 ```
 
 Staging is at http://localhost:3100. It has its own database, passwords and certificates.
+
+How a change gets there: merge to `main` -> CI tests it, publishes the images and updates the
+`staging` branch -> Argo CD, inside the cluster, sees the branch change and updates the app.
+Nothing on the internet needs a way in to this computer.
 
 | Lock | Where |
 |---|---|
@@ -124,6 +128,7 @@ Staging is at http://localhost:3100. It has its own database, passwords and cert
 | No root, no extra privileges, read-only files | `k8s/namespaces.yaml`, `k8s/base/lockdown.yaml` |
 | All traffic blocked except the listed paths; no internet | `k8s/base/network-policies.yaml` |
 | Each program gets only the secrets it needs | `scripts/k8s-secrets.sh` |
+| Argo CD deploys this repo only, and cannot read the secrets | `k8s/argocd-access.yaml`, `k8s/argocd-apps.yaml` |
 | Limits on memory, CPU and disk | `k8s/base/limits.yaml` |
 
 ```sh
