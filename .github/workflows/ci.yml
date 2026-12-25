@@ -67,3 +67,39 @@ jobs:
       - name: Show logs
         if: failure()
         run: docker compose logs --tail 100
+
+  # Only after a merge to main, and only if every check above passed.
+  publish:
+    name: Publish images and update staging
+    if: github.event_name == 'push'
+    needs: [secrets, backend, mcp-server, e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions: # this job only; everything else stays read-only
+      contents: write # the staging branch
+      packages: write # the images
+    env:
+      REPO: ghcr.io/${{ github.repository_owner }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and push the images, named after this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for part in backend mcp-server ui; do
+            image=$REPO/chat-$part:$GITHUB_SHA
+            docker build --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$image" "$part"
+            docker push "$image"
+          done
+      # The staging branch is main plus one commit that names the new images.
+      # Argo CD will watch it. People never edit it, so replacing it is safe.
+      - name: Point the staging branch at the new images
+        run: |
+          sed -i "s/newTag: [^ ]*/newTag: $GITHUB_SHA/" k8s/staging/kustomization.yaml
+          test "$(grep -c "newTag: $GITHUB_SHA" k8s/staging/kustomization.yaml)" = 3
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Staging: use images from $GITHUB_SHA"
+          git push --force origin HEAD:refs/heads/staging
