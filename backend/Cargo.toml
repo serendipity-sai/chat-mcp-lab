@@ -1,0 +1,12 @@
+[package]
+name = "chat-backend"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+
+[dependencies]
+axum = "0.8"
+chrono = { version = "0.4", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+sqlx = { version = "0.8", default-features = false, features = ["chrono", "macros", "postgres", "runtime-tokio", "tls-rustls"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal"] }

@@ -1,0 +1,120 @@
+name: chat-mcp-lab
+
+services:
+  db:
+    networks: [data]
+    image: postgres:18
+    environment:
+      POSTGRES_DB: chat
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?run scripts/setup-secrets.sh first}
+      DB_READER_PASSWORD: ${DB_READER_PASSWORD}
+      DB_WRITER_PASSWORD: ${DB_WRITER_PASSWORD}
+    # Postgres insists on owning its private key, so copy it before starting.
+    entrypoint:
+      - bash
+      - -c
+      - install -o postgres -m 600 /certs/db.key /tmp/db.key && exec docker-entrypoint.sh "$$@"
+      - --
+    command: >-
+      postgres -c ssl=on -c ssl_cert_file=/certs/db.crt -c ssl_key_file=/tmp/db.key
+      -c hba_file=/etc/postgresql/pg_hba.conf
+    volumes:
+      - db-data:/var/lib/postgresql
+      - ./db:/docker-entrypoint-initdb.d:ro
+      - ./db-config/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+      - ./certs/db.crt:/certs/db.crt:ro
+      - ./certs/db.key:/certs/db.key:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "chat_reader", "-d", "chat"]
+      interval: 2s
+      retries: 30
+
+  # The same Rust image three times, with a different SERVICE and database login.
+  user-service:
+    networks: [data, web]
+    build: ./backend
+    image: chat-backend
+    environment:
+      SERVICE: user
+      DATABASE_URL: postgres://chat_writer:${DB_WRITER_PASSWORD}@db/chat?sslmode=verify-full&sslrootcert=/certs/ca.crt
+    volumes: ["./certs/ca.crt:/certs/ca.crt:ro"]
+    depends_on:
+      db: { condition: service_healthy }
+
+  write-service:
+    networks: [data, web]
+    image: chat-backend
+    pull_policy: never
+    environment:
+      SERVICE: write
+      DATABASE_URL: postgres://chat_writer:${DB_WRITER_PASSWORD}@db/chat?sslmode=verify-full&sslrootcert=/certs/ca.crt
+    volumes: ["./certs/ca.crt:/certs/ca.crt:ro"]
+    depends_on:
+      db: { condition: service_healthy }
+      user-service: { condition: service_started } # builds the image
+
+  read-service:
+    networks: [data, web, tools]
+    image: chat-backend
+    pull_policy: never
+    environment:
+      SERVICE: read
+      DATABASE_URL: postgres://chat_reader:${DB_READER_PASSWORD}@db/chat?sslmode=verify-full&sslrootcert=/certs/ca.crt
+    volumes: ["./certs/ca.crt:/certs/ca.crt:ro"]
+    depends_on:
+      db: { condition: service_healthy }
+      user-service: { condition: service_started }
+
+  mcp-server:
+    networks: [tools, mcp-edge]
+    build: ./mcp-server
+    environment:
+      HOST: 0.0.0.0
+      READ_SERVICE_URL: http://read-service:8080
+      MCP_TOKEN: ${MCP_TOKEN:?run scripts/setup-secrets.sh first}
+      TLS_CERT: /certs/mcp-server.crt
+      TLS_KEY: /certs/mcp-server.key
+    user: "${APP_UID}" # the only user that may read the private key
+    volumes:
+      - ./certs/mcp-server.crt:/certs/mcp-server.crt:ro
+      - ./certs/mcp-server.key:/certs/mcp-server.key:ro
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on: [read-service]
+
+  ui:
+    networks: [web, ui-edge]
+    build: ./ui
+    ports: ["127.0.0.1:3000:80"]
+    depends_on: [user-service, read-service, write-service]
+
+  # Not started by `up`. Use: docker compose run --rm agent
+  agent:
+    networks: [mcp-edge]
+    build: ./agent
+    profiles: [agent]
+    environment:
+      MCP_URL: https://mcp-server:8000/mcp
+      MCP_TOKEN: ${MCP_TOKEN}
+      CA_CERT: /certs/ca.crt
+      # Passed through from your shell or .env, and left unset if you have neither.
+      ANTHROPIC_API_KEY:
+      ANTHROPIC_AUTH_TOKEN:
+    volumes: ["./certs/ca.crt:/certs/ca.crt:ro"]
+    depends_on: [mcp-server]
+
+# Containers can only talk to each other if they share a network.
+# "internal" networks also have no route to or from the internet.
+networks:
+  data: # Postgres and the three Rust services, nothing else
+    internal: true
+  web: # nginx -> Rust services
+    internal: true
+  tools: # MCP server -> read-service only
+    internal: true
+  # Published ports and internet access need a normal network. The UI and the MCP
+  # server get one each, so the MCP side cannot reach write-service through nginx.
+  ui-edge:
+  mcp-edge:
+
+volumes:
+  db-data:
