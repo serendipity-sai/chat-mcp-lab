@@ -80,6 +80,11 @@ services:
       - ./certs/mcp-server.key:/certs/mcp-server.key:ro
     ports: ["127.0.0.1:8000:8000"]
     depends_on: [read-service]
+    # Python takes a moment to start, so "running" does not mean "ready".
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 2)"]
+      interval: 2s
+      retries: 30
 
   ui:
     networks: [web, ui-edge]
@@ -100,7 +105,8 @@ services:
       ANTHROPIC_API_KEY:
       ANTHROPIC_AUTH_TOKEN:
     volumes: ["./certs/ca.crt:/certs/ca.crt:ro"]
-    depends_on: [mcp-server]
+    depends_on:
+      mcp-server: { condition: service_healthy }
 
 # Containers can only talk to each other if they share a network.
 # "internal" networks also have no route to or from the internet.
