@@ -36,3 +36,17 @@ spec:
   destination: { server: https://kubernetes.default.svc, namespace: staging }
   syncPolicy:
     automated: { prune: true, selfHeal: true } # also undo changes made by hand
+---
+# The prod branch only changes when a person merges a release pull request.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: { name: prod, namespace: argocd }
+spec:
+  project: chat
+  source:
+    repoURL: https://github.com/serendipity-sai/chat-mcp-lab.git
+    targetRevision: prod
+    path: k8s/prod
+  destination: { server: https://kubernetes.default.svc, namespace: prod }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
