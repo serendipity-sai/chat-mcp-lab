@@ -1,0 +1,14 @@
+# The whole app, for any environment. k8s/staging adds what is specific to staging.
+# The Secrets are not here: scripts/k8s-secrets.sh creates them inside the cluster.
+resources:
+  - ../../db
+  - ../../db-config
+  - db.yaml
+  - backend.yaml
+  - mcp-server.yaml
+  - ui.yaml
+  - network-policies.yaml
+  - limits.yaml
+patches:
+  - path: lockdown.yaml
+    target: { kind: Deployment|StatefulSet }

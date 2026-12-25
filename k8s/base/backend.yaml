@@ -1,0 +1,90 @@
+# The same Rust image three times, with a different SERVICE and database login.
+apiVersion: v1
+kind: Service
+metadata: { name: user-service }
+spec:
+  selector: { app: user-service }
+  ports: [{ port: 8080 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: user-service }
+spec:
+  selector: { matchLabels: { app: user-service } }
+  template:
+    metadata: { labels: { app: user-service, uses-db: "true" } }
+    spec:
+      securityContext: { runAsUser: 65534, runAsGroup: 65534 }
+      containers:
+        - name: user-service
+          image: ghcr.io/serendipity-sai/chat-backend
+          env:
+            - { name: SERVICE, value: user }
+            - name: DATABASE_URL
+              valueFrom: { secretKeyRef: { name: db-writer, key: url } }
+          ports: [{ containerPort: 8080 }]
+          readinessProbe:
+            httpGet: { path: /health, port: 8080 }
+            periodSeconds: 3
+          volumeMounts: [{ name: ca, mountPath: /certs }]
+      volumes: [{ name: ca, configMap: { name: ca } }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: write-service }
+spec:
+  selector: { app: write-service }
+  ports: [{ port: 8080 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: write-service }
+spec:
+  selector: { matchLabels: { app: write-service } }
+  template:
+    metadata: { labels: { app: write-service, uses-db: "true" } }
+    spec:
+      securityContext: { runAsUser: 65534, runAsGroup: 65534 }
+      containers:
+        - name: write-service
+          image: ghcr.io/serendipity-sai/chat-backend
+          env:
+            - { name: SERVICE, value: write }
+            - name: DATABASE_URL
+              valueFrom: { secretKeyRef: { name: db-writer, key: url } }
+          ports: [{ containerPort: 8080 }]
+          readinessProbe:
+            httpGet: { path: /health, port: 8080 }
+            periodSeconds: 3
+          volumeMounts: [{ name: ca, mountPath: /certs }]
+      volumes: [{ name: ca, configMap: { name: ca } }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: read-service }
+spec:
+  selector: { app: read-service }
+  ports: [{ port: 8080 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: read-service }
+spec:
+  selector: { matchLabels: { app: read-service } }
+  template:
+    metadata: { labels: { app: read-service, uses-db: "true" } }
+    spec:
+      securityContext: { runAsUser: 65534, runAsGroup: 65534 }
+      containers:
+        - name: read-service
+          image: ghcr.io/serendipity-sai/chat-backend
+          env:
+            - { name: SERVICE, value: read }
+            - name: DATABASE_URL
+              valueFrom: { secretKeyRef: { name: db-reader, key: url } }
+          ports: [{ containerPort: 8080 }]
+          readinessProbe:
+            httpGet: { path: /health, port: 8080 }
+            periodSeconds: 3
+          volumeMounts: [{ name: ca, mountPath: /certs }]
+      volumes: [{ name: ca, configMap: { name: ca } }]
