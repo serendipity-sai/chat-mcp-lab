@@ -21,6 +21,8 @@ spec:
           args:
             - postgres
             - -cssl=on
+            - -cssl_min_protocol_version=TLSv1.3
+            - -cssl_groups=X25519MLKEM768 # post-quantum key exchange only
             - -cssl_cert_file=/certs/tls.crt
             - -cssl_key_file=/certs/tls.key
             - -chba_file=/etc/postgresql/pg_hba.conf

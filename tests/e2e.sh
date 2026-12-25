@@ -38,6 +38,17 @@ check "agent sees the MCP tools" 1 \
 
 check "Postgres refuses writes from chat_reader" 1 \
     "$(docker compose exec -T db psql -U chat_reader -d chat -c 'DELETE FROM messages' 2>&1 | grep -c 'permission denied')"
+tls_group() { # tls_group SERVICE GROUPS S_CLIENT_ARGS...: the key exchange agreed, or "refused"
+    local service=$1 groups=$2; shift 2
+    docker compose exec -T "$service" timeout 5 openssl s_client -groups "$groups" "$@" </dev/null 2>/dev/null |
+        sed -n 's/^Negotiated TLS1.3 group: //p' | grep -v '<NULL>' || echo refused
+}
+check "Postgres uses post-quantum key exchange" X25519MLKEM768 \
+    "$(tls_group db X25519MLKEM768:X25519 -starttls postgres -connect localhost:5432)"
+check "Postgres refuses the older key exchange" refused \
+    "$(tls_group db X25519 -starttls postgres -connect localhost:5432)"
+check "MCP uses post-quantum key exchange" X25519MLKEM768 \
+    "$(tls_group mcp-server X25519MLKEM768:X25519 -connect localhost:8000)"
 check "MCP server cannot reach Postgres" blocked \
     "$(docker compose exec -T mcp-server python -c "
 import socket

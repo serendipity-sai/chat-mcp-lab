@@ -98,8 +98,8 @@ docker compose exec mcp-server python -c "import socket; socket.create_connectio
 
 | Connection | Protection |
 |---|---|
-| Claude Code or agent -> MCP server | HTTPS and a secret token |
-| Rust services -> Postgres | TLS; the services check the certificate, and Postgres refuses unencrypted logins |
+| Claude Code or agent -> MCP server | HTTPS (post-quantum if the client supports it) and a secret token |
+| Rust services -> Postgres | TLS 1.3 with post-quantum key exchange only (X25519MLKEM768); the services check the certificate, and Postgres refuses unencrypted logins |
 | nginx or MCP server -> Rust services | plain HTTP, only on internal Docker networks |
 | Browser -> UI | plain HTTP, only on localhost |
 
