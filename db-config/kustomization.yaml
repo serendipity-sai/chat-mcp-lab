@@ -1,0 +1,4 @@
+# Lets k8s/base use this file without copying it.
+configMapGenerator:
+  - name: db-config
+    files: [pg_hba.conf]

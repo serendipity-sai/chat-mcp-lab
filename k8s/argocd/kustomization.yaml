@@ -1,0 +1,22 @@
+# Argo CD: keeps the cluster equal to what is in Git. This starts from the
+# "namespace-install", which has no rights outside its own namespace, and
+# access.yaml adds only what it needs. The login, notification and
+# applicationset parts are not used, so they are removed.
+namespace: argocd
+resources:
+  - https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.7/manifests/crds/application-crd.yaml
+  - https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.7/manifests/crds/applicationset-crd.yaml
+  - https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.7/manifests/crds/appproject-crd.yaml
+  - https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.7/manifests/namespace-install.yaml
+patches:
+  - target: { kind: Deployment|Role|RoleBinding, name: argocd-(dex-server|notifications-controller|applicationset-controller) }
+    patch: |
+      $patch: delete
+      apiVersion: v1
+      kind: Any
+      metadata: { name: any }
+  - path: settings.yaml
+  # Nothing in the cluster needs the web page. `kubectl port-forward` still works.
+  - target: { kind: NetworkPolicy, name: argocd-server-network-policy }
+    patch: |
+      - { op: replace, path: /spec/ingress, value: [] }

@@ -1,0 +1,11 @@
+namespace: staging
+resources: [../base]
+images: # CI replaces "local" on the staging branch, which is what Argo CD reads
+  - { name: ghcr.io/serendipity-sai/chat-backend, newTag: ff45f2f89ec4c1c4a74b8bcb1c7839328b41c189 }
+  - { name: ghcr.io/serendipity-sai/chat-mcp-server, newTag: ff45f2f89ec4c1c4a74b8bcb1c7839328b41c189 }
+  - { name: ghcr.io/serendipity-sai/chat-ui, newTag: ff45f2f89ec4c1c4a74b8bcb1c7839328b41c189 }
+patches:
+  - target: { kind: Service, name: ui }
+    patch: |
+      - { op: add, path: /spec/type, value: NodePort }
+      - { op: add, path: /spec/ports/0/nodePort, value: 30100 }

@@ -1,0 +1,25 @@
+# The local cluster: k3s (a small Kubernetes) running inside Docker.
+# Everything is reachable from this computer only: Docker publishes ports past the
+# ufw firewall, so binding to 127.0.0.1 here is what keeps other machines out.
+apiVersion: k3d.io/v1alpha5
+kind: Simple
+metadata:
+  name: chat
+servers: 1
+image: rancher/k3s:v1.37.4-k3s1
+subnet: 172.28.0.0/24 # fixed, because the ui network policy refers to it
+kubeAPI:
+  hostIP: 127.0.0.1
+  hostPort: "6550"
+ports:
+  - port: 127.0.0.1:3100:30100 # staging UI
+    nodeFilters: [loadbalancer]
+  - port: 127.0.0.1:3200:30200 # prod UI (nothing there yet)
+    nodeFilters: [loadbalancer]
+options:
+  k3s:
+    extraArgs:
+      - { arg: --secrets-encryption, nodeFilters: ["server:*"] } # encrypt Secrets on disk
+      - { arg: --disable=traefik, nodeFilters: ["server:*"] } # not used, so not running
+      - { arg: --disable=servicelb, nodeFilters: ["server:*"] }
+      - { arg: --disable=metrics-server, nodeFilters: ["server:*"] }

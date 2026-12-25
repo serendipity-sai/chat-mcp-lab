@@ -1,0 +1,97 @@
+# What Argo CD may do outside its own namespace.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: this-cluster
+  namespace: argocd
+  labels: { argocd.argoproj.io/secret-type: cluster }
+stringData: # nothing secret here: Argo CD just stores its cluster list this way
+  name: in-cluster
+  server: https://kubernetes.default.svc
+  namespaces: staging,prod
+  clusterResources: "false"
+  config: '{"tlsClientConfig": {"insecure": false}}'
+---
+# Deploy the app. No access to Secrets, and none to roles or namespaces.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: argocd-deploy }
+rules:
+  - apiGroups: [""]
+    resources: [configmaps, services, limitranges, resourcequotas]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [apps]
+    resources: [deployments, statefulsets]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [networking.k8s.io]
+    resources: [networkpolicies]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [""]
+    resources: [pods, persistentvolumeclaims]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [create, list]
+---
+# The web page can look, but not change anything in staging or prod itself.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: argocd-look }
+rules:
+  - apiGroups: [""]
+    resources: [configmaps, services, limitranges, resourcequotas, pods, pods/log, persistentvolumeclaims, events]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [deployments, statefulsets, replicasets]
+    verbs: [get, list, watch]
+  - apiGroups: [networking.k8s.io]
+    resources: [networkpolicies]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: argocd-deploy, namespace: staging }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: argocd-deploy }
+subjects: [{ kind: ServiceAccount, name: argocd-application-controller, namespace: argocd }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: argocd-look, namespace: staging }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: argocd-look }
+subjects: [{ kind: ServiceAccount, name: argocd-server, namespace: argocd }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: argocd-deploy, namespace: prod }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: argocd-deploy }
+subjects: [{ kind: ServiceAccount, name: argocd-application-controller, namespace: argocd }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: argocd-look, namespace: prod }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: argocd-look }
+subjects: [{ kind: ServiceAccount, name: argocd-server, namespace: argocd }]
+---
+# The part that downloads from GitHub may reach the internet over HTTPS, but not
+# this computer, the home network or the rest of the cluster.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: repo-server-egress, namespace: argocd }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: argocd-repo-server } }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+    - to: [{ podSelector: { matchLabels: { app.kubernetes.io/name: argocd-redis } } }]
+      ports: [{ port: 6379 }]
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16]
+      ports: [{ port: 443 }]

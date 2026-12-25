@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: argocd-cm }
+data:
+  timeout.reconciliation: 60s # how often to look at GitHub
+  # Only look at the kinds of things this app uses. Secrets are left out on purpose.
+  resource.respectRBAC: normal
+  resource.inclusions: |
+    - apiGroups: [""]
+      kinds: [ConfigMap, Service, LimitRange, ResourceQuota, Pod, PersistentVolumeClaim]
+      clusters: ["*"]
+    - apiGroups: [apps]
+      kinds: [Deployment, StatefulSet, ReplicaSet]
+      clusters: ["*"]
+    - apiGroups: [networking.k8s.io]
+      kinds: [NetworkPolicy]
+      clusters: ["*"]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: argocd-cmd-params-cm }
+data:
+  # Plain HTTP, because the page is only reachable through kubectl port-forward,
+  # which is encrypted itself.
+  server.insecure: "true"
