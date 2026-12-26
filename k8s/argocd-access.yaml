@@ -8,7 +8,7 @@ metadata:
 stringData: # nothing secret here: Argo CD just stores its cluster list this way
   name: in-cluster
   server: https://kubernetes.default.svc
-  namespaces: staging,prod
+  namespaces: staging,prod,monitoring
   clusterResources: "false"
   config: '{"tlsClientConfig": {"insecure": false}}'
 ---
@@ -72,6 +72,18 @@ subjects: [{ kind: ServiceAccount, name: argocd-application-controller, namespac
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata: { name: argocd-look, namespace: prod }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: argocd-look }
+subjects: [{ kind: ServiceAccount, name: argocd-server, namespace: argocd }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: argocd-deploy, namespace: monitoring }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: argocd-deploy }
+subjects: [{ kind: ServiceAccount, name: argocd-application-controller, namespace: argocd }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: argocd-look, namespace: monitoring }
 roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: argocd-look }
 subjects: [{ kind: ServiceAccount, name: argocd-server, namespace: argocd }]
 ---

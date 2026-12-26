@@ -115,6 +115,7 @@ Needs [k3d](https://k3d.io) and kubectl. The cluster runs inside Docker on this 
 scripts/k8s-up.sh   # create the cluster and Argo CD, which runs the app in staging
 tests/k8s.sh        # check staging: it works, and what should be blocked is blocked
 tests/k8s.sh prod   # the same for prod
+tests/monitoring.sh # check the monitoring
 ```
 
 Staging is at http://localhost:3100. It has its own database, passwords and certificates.
@@ -135,12 +136,39 @@ To go back, press "Revert" on that pull request and merge the result. This does 
 | Each program gets only the secrets it needs | `scripts/k8s-secrets.sh` |
 | Argo CD deploys this repo only, and cannot read the secrets | `k8s/argocd-access.yaml`, `k8s/argocd-apps.yaml` |
 | Limits on memory, CPU and disk | `k8s/base/limits.yaml` |
+| Monitoring is read-only: no secrets, no messages, no internet | `k8s/monitoring-access.yaml`, `k8s/monitoring/network-policies.yaml` |
 
 ```sh
 kubectl --context k3d-chat -n staging get pods
 k3d cluster stop chat     # and later: k3d cluster start chat
 k3d cluster delete chat   # deletes the staging data too
 ```
+
+### Monitoring
+
+```
+Rust services (:9100), db-exporter, kube-state-metrics, node-exporter, kubelet, Argo CD
+        ^
+        | every 30 s
+   Prometheus (keeps 30 days)  <--  Grafana (http://localhost:3300)
+```
+
+Log in to Grafana as `admin`. This prints the password:
+
+```sh
+kubectl --context k3d-chat -n monitoring get secret grafana-admin -o jsonpath='{.data.password}' | base64 -d; echo
+```
+
+The dashboard is `k8s/monitoring/dashboards/overview.json` and the problems it looks for are in
+`k8s/monitoring/alerts.yml`. Argo CD runs both from `main`, so change them with a pull request.
+
+To open it from a phone, [Tailscale](https://tailscale.com) can pass it on to your own devices only, over HTTPS:
+
+```sh
+sudo tailscale serve --bg http://127.0.0.1:3300   # undo: sudo tailscale serve reset
+```
+
+Never use `tailscale funnel` for this: that one opens it to the whole internet.
 
 ## Things to try
 

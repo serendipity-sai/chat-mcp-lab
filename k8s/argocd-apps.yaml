@@ -13,6 +13,7 @@ spec:
   destinations:
     - { server: https://kubernetes.default.svc, namespace: staging }
     - { server: https://kubernetes.default.svc, namespace: prod }
+    - { server: https://kubernetes.default.svc, namespace: monitoring }
   clusterResourceWhitelist: []
   namespaceResourceWhitelist: # anything else in Git is refused
     - { group: "", kind: ConfigMap }
@@ -48,5 +49,19 @@ spec:
     targetRevision: prod
     path: k8s/prod
   destination: { server: https://kubernetes.default.svc, namespace: prod }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+---
+# Monitoring follows main directly: it uses ready-made images, so CI has nothing to build.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: { name: monitoring, namespace: argocd }
+spec:
+  project: chat
+  source:
+    repoURL: https://github.com/serendipity-sai/chat-mcp-lab.git
+    targetRevision: main
+    path: k8s/monitoring
+  destination: { server: https://kubernetes.default.svc, namespace: monitoring }
   syncPolicy:
     automated: { prune: true, selfHeal: true }

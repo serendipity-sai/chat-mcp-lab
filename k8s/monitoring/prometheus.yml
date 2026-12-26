@@ -1,0 +1,43 @@
+# Where Prometheus gets its numbers.
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+rule_files: [alerts.yml]
+scrape_configs:
+  - job_name: app # requests, errors and response times of the Rust services
+    static_configs:
+      - labels: { env: staging }
+        targets: ["user-service.staging:9100", "read-service.staging:9100", "write-service.staging:9100"]
+      - labels: { env: prod }
+        targets: ["user-service.prod:9100", "read-service.prod:9100", "write-service.prod:9100"]
+    relabel_configs:
+      - { source_labels: [__address__], regex: "([^.]+).*", target_label: service }
+
+  - job_name: database
+    static_configs:
+      - { labels: { env: staging }, targets: ["db-exporter.staging:9187"] }
+      - { labels: { env: prod }, targets: ["db-exporter.prod:9187"] }
+
+  - job_name: pods # ready or not, restarts
+    honor_labels: true
+    static_configs: [{ targets: ["kube-state-metrics:8080"] }]
+
+  - job_name: usage # processor and memory of each container
+    scheme: https
+    metrics_path: /metrics/cadvisor
+    track_timestamps_staleness: true
+    authorization: { credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token }
+    tls_config: { ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt }
+    kubernetes_sd_configs: [{ role: node }]
+    metric_relabel_configs: # this source is very chatty, so keep only what is used
+      - source_labels: [__name__]
+        regex: container_(cpu_usage_seconds_total|memory_working_set_bytes|spec_memory_limit_bytes|fs_usage_bytes|fs_limit_bytes)
+        action: keep
+
+  - job_name: computer
+    static_configs: [{ targets: ["node-exporter:9100"] }]
+
+  - job_name: argocd # does the cluster match GitHub?
+    static_configs: [{ targets: ["argocd-metrics.argocd:8082"] }]
+    metric_relabel_configs:
+      - { source_labels: [__name__], regex: argocd_app_info, action: keep }

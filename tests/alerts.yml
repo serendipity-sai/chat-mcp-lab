@@ -1,0 +1,39 @@
+# Do the alerts fire when they should, and stay quiet when they should?
+#   docker run --rm --entrypoint promtool -v "$PWD:/repo:ro" quay.io/prometheus/prometheus:v3.17.0 test rules /repo/tests/alerts.yml
+rule_files: [../k8s/monitoring/alerts.yml]
+evaluation_interval: 30s
+tests:
+  - interval: 30s
+    input_series:
+      - { series: 'up{job="app", service="read-service"}', values: "0x40" }
+      - { series: 'up{job="pods"}', values: "1x40" }
+      - { series: 'pg_up{env="prod"}', values: "0x40" }
+      - { series: 'pg_up{env="staging"}', values: "1x40" }
+      - { series: 'kube_pod_status_ready{namespace="prod", pod="broken", condition="true"}', values: "0x40" }
+      - { series: 'kube_pod_status_ready{namespace="prod", pod="good", condition="true"}', values: "1x40" }
+      - { series: 'kube_pod_status_ready{namespace="prod", pod="finished", condition="true"}', values: "0x40" }
+      - { series: 'kube_pod_status_phase{namespace="prod", pod="finished", phase="Succeeded"}', values: "1x40" }
+      - { series: 'kube_deployment_status_replicas_available{namespace="prod", deployment="ui"}', values: "0x40" }
+      - { series: 'kube_statefulset_status_replicas_ready{namespace="prod", statefulset="db"}', values: "1x40" }
+      - { series: 'kube_pod_container_status_restarts_total{namespace="prod", pod="crashing"}', values: "0+1x40" }
+      - { series: 'axum_http_requests_total{env="prod", service="read-service", status="500"}', values: "0+1x40" }
+      - { series: 'axum_http_requests_total{env="prod", service="user-service", status="409"}', values: "0+9x40" }
+      - { series: 'container_memory_working_set_bytes{container="db", pod="db-0"}', values: "95x40" }
+      - { series: 'container_spec_memory_limit_bytes{container="db", pod="db-0"}', values: "100x40" }
+      - { series: 'argocd_app_info{name="prod", sync_status="OutOfSync", health_status="Healthy"}', values: "1x40" }
+      - { series: 'container_fs_usage_bytes{id="/", device="/dev/nvme0n1p2"}', values: "90x40" }
+      - { series: 'container_fs_limit_bytes{id="/", device="/dev/nvme0n1p2"}', values: "100x40" }
+      - { series: 'node_memory_MemAvailable_bytes', values: "5x40" }
+      - { series: 'node_memory_MemTotal_bytes', values: "100x40" }
+      - { series: 'node_hwmon_temp_celsius{chip="cpu", sensor="temp1"}', values: "95x40" }
+      - { series: 'node_hwmon_chip_names{chip="cpu", chip_name="k10temp"}', values: "1x40" }
+    promql_expr_test:
+      - expr: count(ALERTS{alertstate="firing"}) # each of the 11 exactly once, so none for the healthy ones
+        eval_time: 18m
+        exp_samples: [{ labels: "{}", value: 11 }]
+      - expr: count(count by (alertname) (ALERTS{alertstate="firing"}))
+        eval_time: 18m
+        exp_samples: [{ labels: "{}", value: 11 }]
+      - expr: ALERTS{alertname="Database unreachable", alertstate="firing"} # waits before it complains
+        eval_time: 1m
+        exp_samples: []
