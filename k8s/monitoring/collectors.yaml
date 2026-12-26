@@ -1,0 +1,59 @@
+# Two small programs that turn a state into numbers for Prometheus.
+# kube-state-metrics: are the pods ready, did they restart?
+apiVersion: v1
+kind: Service
+metadata: { name: kube-state-metrics }
+spec:
+  selector: { app: kube-state-metrics }
+  ports: [{ port: 8080 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: kube-state-metrics }
+spec:
+  selector: { matchLabels: { app: kube-state-metrics } }
+  template:
+    metadata: { labels: { app: kube-state-metrics } }
+    spec:
+      serviceAccountName: kube-state-metrics
+      securityContext: { runAsUser: 65534, runAsGroup: 65534 }
+      containers:
+        - name: kube-state-metrics
+          image: registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.21.0@sha256:f087de8d12aa88c73469aaec9e72371c299bab95ee662144ba7a31ce848b0b47
+          args: ["--resources=pods,deployments,statefulsets"] # the same list as in monitoring-access.yaml
+          ports: [{ containerPort: 8080 }]
+          readinessProbe:
+            httpGet: { path: /metrics, port: 8080 }
+---
+# node-exporter: processor, memory and temperature of the whole computer. Linux shows
+# those to every container, so this needs no access to the computer's files.
+apiVersion: v1
+kind: Service
+metadata: { name: node-exporter }
+spec:
+  selector: { app: node-exporter }
+  ports: [{ port: 9100 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: node-exporter }
+spec:
+  selector: { matchLabels: { app: node-exporter } }
+  template:
+    metadata: { labels: { app: node-exporter } }
+    spec:
+      automountServiceAccountToken: false
+      securityContext: { runAsUser: 65534, runAsGroup: 65534 }
+      containers:
+        - name: node-exporter
+          image: quay.io/prometheus/node-exporter:v1.13.1@sha256:011e2d12c5bff759b90804bda642664775d7b4b127bf5148539bb82d3f590bb7
+          args:
+            - --collector.disable-defaults
+            - --collector.cpu
+            - --collector.meminfo
+            - --collector.loadavg
+            - --collector.hwmon
+            - --collector.stat
+          ports: [{ containerPort: 9100 }]
+          readinessProbe:
+            httpGet: { path: /, port: 9100 }

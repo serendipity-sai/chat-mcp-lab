@@ -1,9 +1,9 @@
 namespace: prod
 resources: [../base]
 images: # CI replaces "local" in each release. Argo CD reads the prod branch, not main
-  - { name: ghcr.io/serendipity-sai/chat-backend, newTag: ff45f2f89ec4c1c4a74b8bcb1c7839328b41c189 }
-  - { name: ghcr.io/serendipity-sai/chat-mcp-server, newTag: ff45f2f89ec4c1c4a74b8bcb1c7839328b41c189 }
-  - { name: ghcr.io/serendipity-sai/chat-ui, newTag: ff45f2f89ec4c1c4a74b8bcb1c7839328b41c189 }
+  - { name: ghcr.io/serendipity-sai/chat-backend, newTag: 52ab9d2a23230cc4eb655af71170ea6f0db30a5d }
+  - { name: ghcr.io/serendipity-sai/chat-mcp-server, newTag: 52ab9d2a23230cc4eb655af71170ea6f0db30a5d }
+  - { name: ghcr.io/serendipity-sai/chat-ui, newTag: 52ab9d2a23230cc4eb655af71170ea6f0db30a5d }
 patches:
   - target: { kind: Service, name: ui }
     patch: |

@@ -1,0 +1,6 @@
+apiVersion: 1
+providers:
+  - name: from-git
+    type: file
+    allowUiUpdates: false # to change a dashboard, change it in Git
+    options: { path: /dashboards }
