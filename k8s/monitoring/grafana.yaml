@@ -1,0 +1,50 @@
+# The web page with the graphs. Always asks for a password.
+apiVersion: v1
+kind: Service
+metadata: { name: grafana }
+spec:
+  type: NodePort
+  selector: { app: grafana }
+  ports: [{ port: 3000, nodePort: 30300 }]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: grafana }
+spec:
+  serviceName: grafana
+  selector: { matchLabels: { app: grafana } }
+  template:
+    metadata: { labels: { app: grafana } }
+    spec:
+      automountServiceAccountToken: false
+      securityContext: { runAsUser: 472, runAsGroup: 472, fsGroup: 472 } # "grafana" in this image
+      containers:
+        - name: grafana
+          image: docker.io/grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
+          env:
+            - { name: GF_PATHS_CONFIG, value: /etc/grafana-config/grafana.ini }
+            - { name: GF_PATHS_PROVISIONING, value: /provisioning }
+          ports: [{ containerPort: 3000 }]
+          readinessProbe:
+            httpGet: { path: /api/health, port: 3000 }
+          resources:
+            requests: { cpu: 50m, memory: 192Mi }
+            limits: { cpu: "1", memory: 768Mi }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/grafana }
+            - { name: tmp, mountPath: /tmp }
+            - { name: admin, mountPath: /secrets }
+            - { name: config, mountPath: /etc/grafana-config }
+            - { name: config, mountPath: /provisioning/datasources/datasources.yml, subPath: datasources.yml }
+            - { name: config, mountPath: /provisioning/dashboards/dashboards.yml, subPath: dashboards.yml }
+            - { name: dashboards, mountPath: /dashboards }
+      volumes:
+        - { name: tmp, emptyDir: {} }
+        - { name: admin, secret: { secretName: grafana-admin, defaultMode: 0440 } }
+        - { name: config, configMap: { name: grafana-config } }
+        - { name: dashboards, configMap: { name: grafana-dashboards } }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 1Gi } }

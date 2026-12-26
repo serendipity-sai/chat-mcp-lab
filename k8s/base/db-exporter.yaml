@@ -1,0 +1,36 @@
+# Turns Postgres statistics into numbers for Prometheus. Its login, chat_monitor,
+# sees statistics only: it cannot read users or messages.
+apiVersion: v1
+kind: Service
+metadata: { name: db-exporter }
+spec:
+  selector: { app: db-exporter }
+  ports: [{ port: 9187 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: db-exporter }
+spec:
+  selector: { matchLabels: { app: db-exporter } }
+  template:
+    metadata: { labels: { app: db-exporter } }
+    spec:
+      securityContext: { runAsUser: 65534, runAsGroup: 65534, fsGroup: 65534 }
+      containers:
+        - name: db-exporter
+          image: quay.io/prometheuscommunity/postgres-exporter:v0.21.1@sha256:a88794758ad461c75f3825b51cde4bde730bdff04b3b24d00efe14217e41f615
+          env:
+            - { name: DATA_SOURCE_URI, value: "db/chat?sslmode=verify-full&sslrootcert=/certs/ca.crt" }
+            - { name: DATA_SOURCE_USER, value: chat_monitor }
+            - { name: DATA_SOURCE_PASS_FILE, value: /secrets/password }
+          ports: [{ containerPort: 9187 }]
+          readinessProbe:
+            httpGet: { path: /, port: 9187 }
+          resources:
+            limits: { cpu: 250m, memory: 128Mi }
+          volumeMounts:
+            - { name: ca, mountPath: /certs }
+            - { name: login, mountPath: /secrets }
+      volumes:
+        - { name: ca, configMap: { name: ca } }
+        - { name: login, secret: { secretName: db-monitor, defaultMode: 0440 } }

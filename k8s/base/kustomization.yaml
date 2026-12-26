@@ -7,6 +7,7 @@ resources:
   - backend.yaml
   - mcp-server.yaml
   - ui.yaml
+  - db-exporter.yaml
   - network-policies.yaml
   - limits.yaml
 patches:
