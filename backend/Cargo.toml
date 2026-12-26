@@ -6,6 +6,7 @@ rust-version = "1.85"
 
 [dependencies]
 axum = "0.8"
+axum-prometheus = "0.11"
 chrono = { version = "0.4", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 # aws-lc-rs is the TLS library with post-quantum key exchange, which our Postgres requires.

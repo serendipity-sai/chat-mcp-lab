@@ -20,14 +20,16 @@ spec:
           podSelector: { matchLabels: { k8s-app: kube-dns } }
       ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
 ---
-# db: only from the Rust services. It may not start connections itself.
+# db: only from the Rust services and db-exporter. It may not start connections itself.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata: { name: db }
 spec:
   podSelector: { matchLabels: { app: db } }
   ingress:
-    - from: [{ podSelector: { matchLabels: { uses-db: "true" } } }]
+    - from:
+        - podSelector: { matchLabels: { uses-db: "true" } }
+        - podSelector: { matchLabels: { app: db-exporter } }
       ports: [{ port: 5432 }]
 ---
 # The Rust services may call the database, and nothing else.
@@ -72,6 +74,34 @@ spec:
   egress:
     - to: [{ podSelector: { matchLabels: { uses-db: "true" } } }]
       ports: [{ port: 8080 }]
+---
+# Prometheus, in its own namespace, may fetch the request counts and nothing else.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: backend-metrics }
+spec:
+  podSelector: { matchLabels: { uses-db: "true" } }
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
+          podSelector: { matchLabels: { app: prometheus } }
+      ports: [{ port: 9100 }]
+---
+# db-exporter: only from Prometheus, and only to the database.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: db-exporter }
+spec:
+  podSelector: { matchLabels: { app: db-exporter } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
+          podSelector: { matchLabels: { app: prometheus } }
+      ports: [{ port: 9187 }]
+  egress:
+    - to: [{ podSelector: { matchLabels: { app: db } } }]
+      ports: [{ port: 5432 }]
 ---
 # mcp-server: only from the agent, and only to the read-service.
 apiVersion: networking.k8s.io/v1

@@ -4,7 +4,7 @@ kind: Service
 metadata: { name: user-service }
 spec:
   selector: { app: user-service }
-  ports: [{ port: 8080 }]
+  ports: [{ name: http, port: 8080 }, { name: metrics, port: 9100 }]
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -22,7 +22,7 @@ spec:
             - { name: SERVICE, value: user }
             - name: DATABASE_URL
               valueFrom: { secretKeyRef: { name: db-writer, key: url } }
-          ports: [{ containerPort: 8080 }]
+          ports: [{ containerPort: 8080 }, { containerPort: 9100 }]
           readinessProbe:
             httpGet: { path: /health, port: 8080 }
             periodSeconds: 3
@@ -34,7 +34,7 @@ kind: Service
 metadata: { name: write-service }
 spec:
   selector: { app: write-service }
-  ports: [{ port: 8080 }]
+  ports: [{ name: http, port: 8080 }, { name: metrics, port: 9100 }]
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -52,7 +52,7 @@ spec:
             - { name: SERVICE, value: write }
             - name: DATABASE_URL
               valueFrom: { secretKeyRef: { name: db-writer, key: url } }
-          ports: [{ containerPort: 8080 }]
+          ports: [{ containerPort: 8080 }, { containerPort: 9100 }]
           readinessProbe:
             httpGet: { path: /health, port: 8080 }
             periodSeconds: 3
@@ -64,7 +64,7 @@ kind: Service
 metadata: { name: read-service }
 spec:
   selector: { app: read-service }
-  ports: [{ port: 8080 }]
+  ports: [{ name: http, port: 8080 }, { name: metrics, port: 9100 }]
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -82,7 +82,7 @@ spec:
             - { name: SERVICE, value: read }
             - name: DATABASE_URL
               valueFrom: { secretKeyRef: { name: db-reader, key: url } }
-          ports: [{ containerPort: 8080 }]
+          ports: [{ containerPort: 8080 }, { containerPort: 9100 }]
           readinessProbe:
             httpGet: { path: /health, port: 8080 }
             periodSeconds: 3

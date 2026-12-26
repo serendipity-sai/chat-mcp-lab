@@ -1,0 +1,20 @@
+# Applied to every workload here. As in k8s/base, except that Prometheus and
+# kube-state-metrics do get a (read-only) token for the Kubernetes API.
+- op: add
+  path: /spec/replicas # stated, so that Argo CD also undoes scaling by hand
+  value: 1
+- op: add
+  path: /spec/template/spec/enableServiceLinks
+  value: false
+- op: add
+  path: /spec/template/spec/securityContext/runAsNonRoot
+  value: true
+- op: add
+  path: /spec/template/spec/securityContext/seccompProfile
+  value: { type: RuntimeDefault }
+- op: add
+  path: /spec/template/spec/containers/0/securityContext
+  value:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities: { drop: [ALL] }
