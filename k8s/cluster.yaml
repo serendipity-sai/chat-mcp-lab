@@ -14,7 +14,9 @@ kubeAPI:
 ports:
   - port: 127.0.0.1:3100:30100 # staging UI
     nodeFilters: [loadbalancer]
-  - port: 127.0.0.1:3200:30200 # prod UI (nothing there yet)
+  - port: 127.0.0.1:3200:30200 # prod UI
+    nodeFilters: [loadbalancer]
+  - port: 127.0.0.1:3300:30300 # Grafana
     nodeFilters: [loadbalancer]
 options:
   k3s:

@@ -1,11 +1,19 @@
 #!/usr/bin/env bash
-# Creates the secrets of one environment inside the cluster: scripts/k8s-secrets.sh staging
+# Creates the secrets of one namespace inside the cluster: scripts/k8s-secrets.sh staging
 # Each environment gets its own passwords, token and certificates. They are made in
 # memory-backed storage and never written to this folder. Existing ones are kept.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-ns=${1:?usage: $0 staging|prod}
+ns=${1:?usage: $0 staging|prod|monitoring}
 k() { kubectl --context k3d-chat -n "$ns" "$@"; }
+
+# A random password in a secret of its own, unless it exists.
+password_secret() {
+    k get secret "$1" >/dev/null 2>&1 ||
+        openssl rand -hex 24 | tr -d '\n' | k create secret generic "$1" --from-file=password=/dev/stdin
+}
+if [ "$ns" = monitoring ]; then password_secret grafana-admin; exit 0; fi
+password_secret db-monitor
 
 have=$(k get secret,configmap -l made-by=k8s-secrets -o name | wc -l)
 if [ "$have" = 7 ]; then echo "secrets already exist in $ns"; exit 0; fi

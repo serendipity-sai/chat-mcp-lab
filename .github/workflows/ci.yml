@@ -60,6 +60,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+      - name: Alert rules
+        run: |
+          docker run --rm --entrypoint promtool -v "$PWD:/repo:ro" quay.io/prometheus/prometheus:v3.17.0 \
+            test rules /repo/tests/alerts.yml
       - run: scripts/setup-secrets.sh
       - run: docker compose --profile agent build
       - run: docker compose up -d --wait --wait-timeout 90

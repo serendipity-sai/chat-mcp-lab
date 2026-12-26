@@ -8,6 +8,7 @@ mod write;
 use std::{env, time::Duration};
 
 use axum::{Router, routing::get};
+use axum_prometheus::PrometheusMetricLayer;
 use sqlx::postgres::PgPoolOptions;
 
 fn required(name: &str) -> String {
@@ -31,7 +32,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         "write" => write::routes(),
         other => return Err(format!("unknown SERVICE '{other}' (use user, read or write)").into()),
     };
+    // Counts and times every request. The counts are on their own port, so that
+    // network rules can keep them away from the web page. /health is not counted.
+    let (count_requests, counts) = PrometheusMetricLayer::pair();
+    let metrics = Router::new().route("/metrics", get(|| async move { counts.render() }));
+    let metrics_port = tokio::net::TcpListener::bind("0.0.0.0:9100").await?;
+    tokio::spawn(async move { axum::serve(metrics_port, metrics).await });
+
     let app: Router = routes
+        .route_layer(count_requests)
         .route("/health", get(|| async { "ok" }))
         .with_state(pool);
 
