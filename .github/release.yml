@@ -1,0 +1,13 @@
+# How GitHub groups the pull requests on a release page: by their label.
+changelog:
+  categories:
+    - title: New features
+      labels: [enhancement]
+    - title: Security
+      labels: [security]
+    - title: Fixes
+      labels: [bug]
+    - title: Documentation
+      labels: [documentation]
+    - title: Other changes
+      labels: ["*"]
