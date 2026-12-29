@@ -1,42 +1,36 @@
 name: Release
 
-# Runs when a "Release ... to prod" pull request is merged, and names that version.
-# "pull_request_target" uses this file from main; the prod branch does not have it.
-# It is safe here because no code from the pull request is ever run.
+# Names the version that is in prod, if it has no name yet. Merging a release cannot
+# start this directly: the prod branch has no workflow files, and GitHub blocks
+# "pull_request_target" on public repositories, for good reason. So it looks every hour,
+# or right away with the "Run workflow" button on the Actions page.
 on:
-  pull_request_target:
-    types: [closed]
-    branches: [prod]
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
 
 permissions: {}
 
-concurrency: # one at a time, so that two releases cannot get the same number
+concurrency: # one at a time, so that two versions cannot get the same number
   group: release
 
 jobs:
   version:
-    name: Name the version
-    if: github.event.pull_request.merged && github.event.pull_request.head.repo.full_name == github.repository
+    name: Name the version in prod
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write # the Git tag and the release page
       packages: write # the extra name on the images
+      pull-requests: read # the label on the release pull request
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ghcr.io/${{ github.repository_owner }}
-      MERGE: ${{ github.event.pull_request.merge_commit_sha }}
-      # Put the label "minor" or "major" on the release pull request for a bigger step.
-      BUMP: >-
-        ${{ contains(github.event.pull_request.labels.*.name, 'major') && 'major'
-        || contains(github.event.pull_request.labels.*.name, 'minor') && 'minor' || 'patch' }}
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: main
-          fetch-depth: 0 # all versions so far
+          fetch-depth: 0 # all branches and versions so far
       - run: |
-          git fetch origin "$MERGE"
-          commit=$(git show "$MERGE:k8s/prod/kustomization.yaml" | sed -n 's/.*newTag: \([0-9a-f]\{40\}\) .*/\1/p' | sort -u)
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          scripts/release.sh "$commit" "$BUMP"
+          scripts/release.sh
