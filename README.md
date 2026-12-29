@@ -128,6 +128,7 @@ Nothing on the internet needs a way in to this computer.
 Merging it updates the `prod` branch, and Argo CD updates the app with the same images as staging.
 That version then gets a name, such as `v0.1.1`: on the images, as a Git tag, and on the
 [Releases](https://github.com/serendipity-sai/chat-mcp-lab/releases) page with a list of what changed.
+The list is grouped by the label on each pull request: `enhancement`, `security`, `bug` or `documentation`.
 The last number goes up by itself. For a new feature (`v0.2.0`) or a big change (`v1.0.0`), put the
 label `minor` or `major` on the release pull request before merging. The cluster itself keeps using the
 commit hash, because a name can be moved to another image.
