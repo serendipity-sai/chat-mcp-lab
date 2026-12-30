@@ -1,0 +1,107 @@
+# The standard install may read every Secret and start any program in the whole cluster.
+# Here it may change things in staging and prod only, and sees no Secrets of the app.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: argo-rollouts-look }
+rules: # it watches these everywhere, and does not start without that
+  - apiGroups: [argoproj.io]
+    resources: [rollouts, analysisruns, analysistemplates, clusteranalysistemplates, experiments]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [replicasets, deployments]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [services, pods]
+    verbs: [get, list, watch]
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [get, list, watch]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: argo-rollouts-look }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: argo-rollouts-look }
+subjects: [{ kind: ServiceAccount, name: argo-rollouts, namespace: argo-rollouts }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: argo-rollouts-change }
+rules:
+  - apiGroups: [argoproj.io]
+    resources: [rollouts, rollouts/status, rollouts/finalizers]
+    verbs: [update, patch]
+  - apiGroups: [argoproj.io]
+    resources: [analysisruns, analysisruns/finalizers]
+    verbs: [create, update, patch, delete]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [create, update, patch, delete]
+  - apiGroups: [""]
+    resources: [services] # to point the "-new" service at the new copy
+    verbs: [patch]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [update, patch]
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [create, update, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: argo-rollouts-change, namespace: staging }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: argo-rollouts-change }
+subjects: [{ kind: ServiceAccount, name: argo-rollouts, namespace: argo-rollouts }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: argo-rollouts-change, namespace: prod }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: argo-rollouts-change }
+subjects: [{ kind: ServiceAccount, name: argo-rollouts, namespace: argo-rollouts }]
+---
+# In its own namespace, where there is nothing else: its settings, and a lock.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: argo-rollouts, namespace: argo-rollouts }
+rules:
+  - apiGroups: [""]
+    resources: [configmaps, secrets]
+    verbs: [get, list, watch]
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    verbs: [create, get, update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: argo-rollouts, namespace: argo-rollouts }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: argo-rollouts }
+subjects: [{ kind: ServiceAccount, name: argo-rollouts, namespace: argo-rollouts }]
+---
+# It may talk to Kubernetes, the services it tests and Prometheus. No internet.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: argo-rollouts, namespace: argo-rollouts }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
+          podSelector: { matchLabels: { app: prometheus } }
+      ports: [{ port: 8090 }]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+    - to: [{ ipBlock: { cidr: 172.28.0.0/24 } }]
+      ports: [{ port: 6443 }]
+    - to:
+        - namespaceSelector: { matchExpressions: [{ key: kubernetes.io/metadata.name, operator: In, values: [staging, prod] }] }
+      ports: [{ port: 8080 }]
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
+          podSelector: { matchLabels: { app: prometheus } }
+      ports: [{ port: 9090 }]

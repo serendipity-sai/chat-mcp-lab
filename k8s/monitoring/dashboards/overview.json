@@ -141,7 +141,7 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "min((kube_deployment_status_replicas_available{namespace=\"prod\"} >= bool 1) or (kube_statefulset_status_replicas_ready{namespace=\"prod\"} >= bool 1))",
+     "expr": "min((kube_deployment_status_replicas_available{namespace=\"prod\"} >= bool 1) or (kube_statefulset_status_replicas_ready{namespace=\"prod\"} >= bool 1) or (rollout_info_replicas_available{namespace=\"prod\"} >= bool 1))",
      "legendFormat": "",
      "instant": true,
      "range": false
@@ -215,7 +215,7 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "min((kube_deployment_status_replicas_available{namespace=\"staging\"} >= bool 1) or (kube_statefulset_status_replicas_ready{namespace=\"staging\"} >= bool 1))",
+     "expr": "min((kube_deployment_status_replicas_available{namespace=\"staging\"} >= bool 1) or (kube_statefulset_status_replicas_ready{namespace=\"staging\"} >= bool 1) or (rollout_info_replicas_available{namespace=\"staging\"} >= bool 1))",
      "legendFormat": "",
      "instant": true,
      "range": false
@@ -1980,8 +1980,8 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "sum by (deployment) (kube_deployment_status_replicas_available{namespace=\"$env\"})",
-     "legendFormat": "{{deployment}}"
+     "expr": "sum by (service) (label_replace(kube_deployment_status_replicas_available{namespace=\"$env\"}, \"service\", \"$1\", \"deployment\", \"(.*)\") or label_replace(rollout_info_replicas_available{namespace=\"$env\"}, \"service\", \"$1\", \"name\", \"(.*)\"))",
+     "legendFormat": "{{service}}"
     }
    ],
    "fieldConfig": {

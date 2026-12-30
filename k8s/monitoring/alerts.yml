@@ -8,8 +8,11 @@ groups:
             unless on (namespace, pod) kube_pod_status_phase{phase="Succeeded"} == 1
         for: 3m
       - alert: Service has no running copy
-        expr: kube_deployment_status_replicas_available == 0 or kube_statefulset_status_replicas_ready == 0
+        expr: kube_deployment_status_replicas_available == 0 or kube_statefulset_status_replicas_ready == 0 or rollout_info_replicas_available == 0
         for: 3m
+      - alert: New version refused
+        expr: rollout_info{phase=~"Abort|Error|Timeout|InvalidSpec"} == 1
+        for: 1m
       - alert: Keeps restarting
         expr: sum by (namespace, pod) (increase(kube_pod_container_status_restarts_total[15m])) > 2
       - alert: Memory almost at its limit

@@ -32,7 +32,7 @@ spec:
     - to: [{ podSelector: { matchLabels: { app: prometheus } } }]
       ports: [{ port: 9090 }]
 ---
-# prometheus: only grafana may ask it things. It may fetch numbers, and nothing else.
+# prometheus: only grafana and argo-rollouts may ask it things. It may fetch numbers, and nothing else.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata: { name: prometheus }
@@ -41,6 +41,10 @@ spec:
   policyTypes: [Ingress, Egress]
   ingress:
     - from: [{ podSelector: { matchLabels: { app: grafana } } }]
+      ports: [{ port: 9090 }]
+    - from: # it looks for errors in a new version
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: argo-rollouts } }
+          podSelector: { matchLabels: { app: argo-rollouts } }
       ports: [{ port: 9090 }]
   egress:
     - to: [{ podSelector: { matchLabels: { app: kube-state-metrics } } }]
@@ -54,6 +58,10 @@ spec:
         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: argocd } }
           podSelector: { matchLabels: { app.kubernetes.io/name: argocd-application-controller } }
       ports: [{ port: 8082 }]
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: argo-rollouts } }
+          podSelector: { matchLabels: { app: argo-rollouts } }
+      ports: [{ port: 8090 }]
     - to: [{ ipBlock: { cidr: 172.28.0.0/24 } }]
       ports: [{ port: 6443 }, { port: 10250 }] # Kubernetes itself: its API, and usage per container
 ---
