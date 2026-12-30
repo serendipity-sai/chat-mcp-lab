@@ -473,6 +473,7 @@ spec:
   args: [{ name: version }]
   metrics:
     - name: it-answers
+      initialDelay: 15s # until "-new" really leads to the new version
       interval: 10s
       count: 9
       consecutiveErrorLimit: 1 # any answer but 200 is an "error" here
@@ -480,19 +481,20 @@ spec:
         web:
           url: http://read-service-new.prod:8080/stats
           timeoutSeconds: 5
+          headers: [{ key: Connection, value: close }] # a connection kept open could still lead to the old one
     - name: few-errors
-      initialDelay: 45s # until Prometheus has seen it
+      initialDelay: 60s # until Prometheus has seen it
       interval: 15s
       count: 4
       failureLimit: 1
-      successCondition: result[0] < 0.05 # less than 5% of the requests
+      # Less than 5% of the requests. No numbers at all means that nothing proves that it works.
+      successCondition: len(result) > 0 && result[0] < 0.05
       provider:
         prometheus:
           address: http://prometheus.monitoring:9090
           query: |
             (sum(axum_http_requests_total{service="read-service", env="prod", version="{{args.version}}", status=~"5.."}) or vector(0))
               / (sum(axum_http_requests_total{service="read-service", env="prod", version="{{args.version}}"}) > 0)
-              or vector(0)
 ---
 # Source: services/templates/service.yaml
 apiVersion: argoproj.io/v1alpha1
