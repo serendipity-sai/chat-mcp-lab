@@ -18,6 +18,9 @@ data:
     - apiGroups: [autoscaling]
       kinds: [HorizontalPodAutoscaler]
       clusters: ["*"]
+    - apiGroups: [argoproj.io]
+      kinds: [Rollout, AnalysisTemplate, AnalysisRun]
+      clusters: ["*"]
 ---
 apiVersion: v1
 kind: ConfigMap

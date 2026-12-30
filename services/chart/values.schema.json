@@ -80,6 +80,12 @@
             "max": { "type": "integer", "minimum": 2, "maximum": 3 }
           }
         },
+        "rollout": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["check"],
+          "properties": { "check": { "type": "string", "pattern": "^/" } }
+        },
         "limits": {
           "type": "object",
           "additionalProperties": false,

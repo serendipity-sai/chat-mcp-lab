@@ -78,6 +78,10 @@ spec:
         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
           podSelector: { matchLabels: { app: prometheus } }
       ports: [{ port: 9100 }]
+    - from: # it tests each new version
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: argo-rollouts } }
+          podSelector: { matchLabels: { app: argo-rollouts } }
+      ports: [{ port: 8080 }]
   egress:
     - to: [{ podSelector: { matchLabels: { app: db } } }]
       ports: [{ port: 5432 }]
@@ -173,6 +177,16 @@ spec:
       name: http
     - port: 9100
       name: metrics
+---
+# Source: services/templates/service.yaml
+# Reaches only the new version while it is being tried (Argo Rollouts points it there).
+apiVersion: v1
+kind: Service
+metadata:
+  name: read-service-new
+spec:
+  selector: { app: read-service }
+  ports: [{ port: 8080 }]
 ---
 # Source: services/templates/service.yaml
 apiVersion: v1
@@ -306,49 +320,6 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: read-service
-spec:
-  selector: { matchLabels: { app: read-service } }
-  template:
-    metadata: { labels: { app: read-service } }
-    spec:
-      automountServiceAccountToken: false # no access to the Kubernetes API
-      enableServiceLinks: false
-      securityContext:
-        runAsNonRoot: true
-        runAsUser: 65534
-        runAsGroup: 65534
-        seccompProfile: { type: RuntimeDefault }
-      containers:
-        - name: read-service
-          lifecycle: { preStop: { sleep: { seconds: 5 } } } # until no new requests are sent here
-          image: ghcr.io/serendipity-sai/chat-backend
-          securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities: { drop: [ALL] }
-          env:
-            - { name: SERVICE, value: "read" }
-            - name: DATABASE_URL
-              valueFrom: { secretKeyRef: { name: db-reader, key: url } }
-          ports:
-            - containerPort: 8080
-            - containerPort: 9100
-          readinessProbe:
-            httpGet: { path: /health, port: 8080 }
-            periodSeconds: 3
-          resources:
-            requests: { cpu: 100m } # "busy" is measured against this
-          volumeMounts:
-            - { name: certs, mountPath: /certs }
-      volumes:
-        - name: certs
-          configMap: { name: ca }
----
-# Source: services/templates/service.yaml
-apiVersion: apps/v1
-kind: Deployment
-metadata:
   name: ui
 spec:
   selector: { matchLabels: { app: ui } }
@@ -472,7 +443,7 @@ kind: HorizontalPodAutoscaler
 metadata:
   name: read-service
 spec:
-  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: read-service }
+  scaleTargetRef: { apiVersion: argoproj.io/v1alpha1, kind: Rollout, name: read-service }
   minReplicas: 2
   maxReplicas: 3
   metrics:
@@ -491,3 +462,89 @@ spec:
   metrics:
     - type: Resource
       resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } }
+---
+# Source: services/templates/service.yaml
+# Asks the new version itself, and looks at the answers that real users get from it.
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: read-service
+spec:
+  args: [{ name: version }]
+  metrics:
+    - name: it-answers
+      interval: 10s
+      count: 9
+      consecutiveErrorLimit: 1 # any answer but 200 is an "error" here
+      provider:
+        web:
+          url: http://read-service-new.prod:8080/stats
+          timeoutSeconds: 5
+    - name: few-errors
+      initialDelay: 45s # until Prometheus has seen it
+      interval: 15s
+      count: 4
+      failureLimit: 1
+      successCondition: result[0] < 0.05 # less than 5% of the requests
+      provider:
+        prometheus:
+          address: http://prometheus.monitoring:9090
+          query: |
+            (sum(axum_http_requests_total{service="read-service", env="prod", version="{{args.version}}", status=~"5.."}) or vector(0))
+              / (sum(axum_http_requests_total{service="read-service", env="prod", version="{{args.version}}"}) > 0)
+              or vector(0)
+---
+# Source: services/templates/service.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: read-service
+spec:
+  progressDeadlineSeconds: 300
+  progressDeadlineAbort: true # a new version that never gets ready is refused too
+  strategy:
+    canary:
+      canaryService: read-service-new
+      maxSurge: 1
+      maxUnavailable: 0
+      steps:
+        - setWeight: 30 # one copy
+        - analysis:
+            templates: [{ templateName: read-service }]
+            args: [{ name: version, valueFrom: { podTemplateHashValue: Latest } }]
+  selector: { matchLabels: { app: read-service } }
+  template:
+    metadata: { labels: { app: read-service } }
+    spec:
+      automountServiceAccountToken: false # no access to the Kubernetes API
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: read-service
+          lifecycle: { preStop: { sleep: { seconds: 5 } } } # until no new requests are sent here
+          image: ghcr.io/serendipity-sai/chat-backend
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          env:
+            - { name: SERVICE, value: "read" }
+            - name: DATABASE_URL
+              valueFrom: { secretKeyRef: { name: db-reader, key: url } }
+          ports:
+            - containerPort: 8080
+            - containerPort: 9100
+          readinessProbe:
+            httpGet: { path: /health, port: 8080 }
+            periodSeconds: 3
+          resources:
+            requests: { cpu: 100m } # "busy" is measured against this
+          volumeMounts:
+            - { name: certs, mountPath: /certs }
+      volumes:
+        - name: certs
+          configMap: { name: ca }

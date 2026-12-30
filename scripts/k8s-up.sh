@@ -13,6 +13,8 @@ scripts/k8s-secrets.sh monitoring
 k apply -f k8s/monitoring-access.yaml
 k apply -f k8s/metrics-server.yaml
 k -n kube-system rollout status deployment/metrics-server --timeout 180s
+k apply --server-side -k k8s/rollouts
+k -n argo-rollouts rollout status deployment/argo-rollouts --timeout 180s
 
 k apply --server-side -k k8s/argocd
 k apply -f k8s/argocd-access.yaml

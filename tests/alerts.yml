@@ -14,6 +14,9 @@ tests:
       - { series: 'kube_pod_status_ready{namespace="prod", pod="finished", condition="true"}', values: "0x40" }
       - { series: 'kube_pod_status_phase{namespace="prod", pod="finished", phase="Succeeded"}', values: "1x40" }
       - { series: 'kube_deployment_status_replicas_available{namespace="prod", deployment="ui"}', values: "0x40" }
+      - { series: 'rollout_info_replicas_available{namespace="prod", name="read-service"}', values: "2x40" }
+      - { series: 'rollout_info{namespace="prod", name="read-service", phase="Healthy"}', values: "1x40" }
+      - { series: 'rollout_info{namespace="staging", name="read-service", phase="Degraded"}', values: "1x40" }
       - { series: 'kube_statefulset_status_replicas_ready{namespace="prod", statefulset="db"}', values: "1x40" }
       - { series: 'kube_pod_container_status_restarts_total{namespace="prod", pod="crashing"}', values: "0+1x40" }
       - { series: 'axum_http_requests_total{env="prod", service="read-service", status="500"}', values: "0+1x40" }
@@ -28,12 +31,12 @@ tests:
       - { series: 'node_hwmon_temp_celsius{chip="cpu", sensor="temp1"}', values: "95x40" }
       - { series: 'node_hwmon_chip_names{chip="cpu", chip_name="k10temp"}', values: "1x40" }
     promql_expr_test:
-      - expr: count(ALERTS{alertstate="firing"}) # each of the 11 exactly once, so none for the healthy ones
+      - expr: count(ALERTS{alertstate="firing"}) # each of the 12 exactly once, so none for the healthy ones
         eval_time: 18m
-        exp_samples: [{ labels: "{}", value: 11 }]
+        exp_samples: [{ labels: "{}", value: 12 }]
       - expr: count(count by (alertname) (ALERTS{alertstate="firing"}))
         eval_time: 18m
-        exp_samples: [{ labels: "{}", value: 11 }]
+        exp_samples: [{ labels: "{}", value: 12 }]
       - expr: ALERTS{alertname="Database unreachable", alertstate="firing"} # waits before it complains
         eval_time: 1m
         exp_samples: []

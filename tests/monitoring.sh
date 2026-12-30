@@ -27,7 +27,7 @@ for _ in $(seq 24); do down=$(ask 'up == 0'); [ -z "$down" ] && break; sleep 5; 
 check "every source delivers numbers" "" "$down"
 # Per service, because the number of copies changes.
 check "every Rust service, in staging and prod" 1 "$(yes 'count(count by (env, service) (up{job="app"} == 1)) == 6')"
-for job in database:2 pods:1 usage:1 computer:1 argocd:1; do
+for job in database:2 pods:1 usage:1 computer:1 argocd:1 rollouts:1; do
     check "sources of kind ${job%:*}" 1 "$(yes "count(up{job=\"${job%:*}\"} == 1) == ${job#*:}")"
 done
 check "it can log in to both databases" 1 "$(yes 'sum(pg_up) == 2')"

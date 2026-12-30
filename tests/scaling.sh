@@ -5,7 +5,7 @@
 set -euo pipefail
 api=http://localhost:3100/api
 k() { kubectl --context k3d-chat -n staging "$@"; }
-copies() { k get deployment "$1" -o jsonpath='{.status.readyReplicas}'; }
+copies() { k get pods -l "app=$1" --no-headers | grep -c ' 1/1 .*Running' || true; }
 
 k wait hpa/ui hpa/read-service --for=condition=ScalingActive --timeout 90s >/dev/null
 answers=$(mktemp); trap 'kill $load 2>/dev/null || true; rm -f "$answers"' EXIT
