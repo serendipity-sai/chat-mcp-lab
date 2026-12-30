@@ -54,6 +54,15 @@ jobs:
       - run: pip install -r requirements.txt pytest==9.2.0
       - run: python -m pytest -v
 
+  services:
+    name: Service setup
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: scripts/render-services.sh --check # the generated files match services/
+      - run: tests/services.sh
+
   # Once per processor type: amd64 (Intel and AMD) and arm64 (Raspberry Pi, newer Macs).
   e2e:
     name: ${{ matrix.name }}
@@ -84,7 +93,7 @@ jobs:
   images:
     name: Build images (${{ matrix.arch }})
     if: github.event_name == 'push'
-    needs: [secrets, backend, mcp-server, e2e]
+    needs: [secrets, backend, mcp-server, services, e2e]
     strategy:
       matrix:
         include:

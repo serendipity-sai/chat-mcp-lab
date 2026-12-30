@@ -1,0 +1,59 @@
+{{- /* "calls" is written once, by the caller. It opens both ends: out of the caller and into
+       the one it calls. k8s/base/network-policies.yaml blocks everything that is not opened here. */}}
+{{- $ports := dict }}{{/* name -> port, for everything that can be called */}}
+{{- $calls := dict }}{{/* name -> what it calls */}}
+{{- range $name, $d := .Values.databases }}{{ $_ := set $ports $name $d.port }}{{ $_ := set $calls $name list }}{{ end }}
+{{- range $name, $s := .Values.services }}
+{{- if hasKey $ports $name }}{{ fail (printf "%s is both a service and a database" $name) }}{{ end }}
+{{- $_ := set $ports $name $s.port }}
+{{- $list := $s.calls | default list }}
+{{- if $s.database }}{{ $list = append $list "db" | uniq }}{{ end }}
+{{- $_ := set $calls $name $list }}
+{{- end }}
+{{- range $name, $c := .Values.clients }}
+{{- if hasKey $ports $name }}{{ fail (printf "%s is both a client and a service or database" $name) }}{{ end }}
+{{- $_ := set $calls $name $c.calls }}
+{{- end }}
+{{- range $name, $list := $calls }}
+{{- range $list }}
+{{- if not (hasKey $ports .) }}{{ fail (printf "%s calls %s, which does not exist" $name .) }}{{ end }}
+{{- end }}
+{{- $s := index $.Values.services $name | default dict }}
+{{- $callers := list }}
+{{- range $other, $theirs := $calls }}{{ if has $name $theirs }}{{ $callers = append $callers $other }}{{ end }}{{ end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+spec:
+  podSelector: { matchLabels: { app: {{ $name }} } }
+  policyTypes: [Ingress, Egress]
+  {{- if or $callers $s.nodePort $s.metricsPort }}
+  ingress:
+    {{- if $callers }}
+    - from:
+        {{- range $callers }}
+        - podSelector: { matchLabels: { app: {{ . }} } }
+        {{- end }}
+      ports: [{ port: {{ index $ports $name }} }]
+    {{- end }}
+    {{- if $s.nodePort }}
+    - from: [{ ipBlock: { cidr: {{ $.Values.nodeNetwork }} } }] # this computer
+      ports: [{ port: {{ $s.port }} }]
+    {{- end }}
+    {{- if $s.metricsPort }}
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
+          podSelector: { matchLabels: { app: prometheus } }
+      ports: [{ port: {{ $s.metricsPort }} }]
+    {{- end }}
+  {{- end }}
+  {{- if $list }}
+  egress:
+    {{- range $list }}
+    - to: [{ podSelector: { matchLabels: { app: {{ . }} } } }]
+      ports: [{ port: {{ index $ports . }} }]
+    {{- end }}
+  {{- end }}
+{{- end }}

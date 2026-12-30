@@ -1,0 +1,84 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["services"],
+  "properties": {
+    "global": {},
+    "registry": { "type": "string" },
+    "nodeNetwork": { "type": "string" },
+    "services": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/definitions/name" },
+      "additionalProperties": { "$ref": "#/definitions/service" }
+    },
+    "databases": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["port"],
+        "properties": { "port": { "$ref": "#/definitions/port" } }
+      }
+    },
+    "clients": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["calls"],
+        "properties": { "calls": { "$ref": "#/definitions/calls" } }
+      }
+    }
+  },
+  "definitions": {
+    "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,40}[a-z0-9]$" },
+    "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+    "folder": { "type": "string", "pattern": "^/[a-z0-9/_-]+$" },
+    "calls": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/definitions/name" } },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["image", "port"],
+      "properties": {
+        "image": { "type": "string", "minLength": 1 },
+        "port": { "$ref": "#/definitions/port" },
+        "metricsPort": { "$ref": "#/definitions/port" },
+        "health": { "type": "string", "pattern": "^/" },
+        "database": { "enum": ["read", "write"] },
+        "calls": { "$ref": "#/definitions/calls" },
+        "env": { "type": "object", "additionalProperties": { "type": "string" } },
+        "secretEnv": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["secret", "key"],
+            "properties": { "secret": { "type": "string" }, "key": { "type": "string" } }
+          }
+        },
+        "files": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/definitions/folder" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "minProperties": 1,
+            "maxProperties": 1,
+            "properties": { "secret": { "type": "string" }, "configMap": { "type": "string" } }
+          }
+        },
+        "writable": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/definitions/folder" } },
+        "user": { "type": "integer", "minimum": 1 },
+        "replicas": { "type": "integer", "minimum": 1, "maximum": 3 },
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["cpu", "memory"],
+          "properties": { "cpu": { "type": "string" }, "memory": { "type": "string" } }
+        },
+        "nodePort": { "type": "integer", "minimum": 30000, "maximum": 32767 }
+      }
+    }
+  }
+}
