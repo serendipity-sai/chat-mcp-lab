@@ -25,15 +25,17 @@ wait
 cat "$dir"/[1-7]
 
 for env in staging prod; do
-    kubectl kustomize k8s/$env | kubectl create --dry-run=client --validate=false -o json -f - |
+    # The label is not used: this is a way to turn YAML into JSON without a cluster.
+    kubectl kustomize k8s/$env | kubectl label --local -f - to=json -o json |
         jq -rs --arg env $env '
         [.[] | if .kind == "List" then .items[] else . end | select(.kind | IN("Deployment", "StatefulSet"))
-         | {name: .metadata.name, pod: .spec.template.spec}
-         | select((.pod | .securityContext.runAsNonRoot and .automountServiceAccountToken == false
+         | {name: .metadata.name, pod: .spec.template.spec}] as $all
+        | [$all[] | select((.pod | .securityContext.runAsNonRoot and .automountServiceAccountToken == false
              and .securityContext.seccompProfile.type == "RuntimeDefault"
              and all(.containers[]; .securityContext | .readOnlyRootFilesystem
                  and .allowPrivilegeEscalation == false and .capabilities.drop == ["ALL"])) | not) | .name] as $open
-        | if $open == [] then "ok    every workload in \($env) is locked down"
+        | if ($all | length) < 2 then "FAIL  found no workloads in \($env)"
+          elif $open == [] then "ok    all \($all | length) workloads in \($env) are locked down"
           else "FAIL  not locked down in \($env): \($open | join(", "))" end' >"$dir/lock-$env"
     cat "$dir/lock-$env"
 done
