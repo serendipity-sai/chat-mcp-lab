@@ -11,7 +11,7 @@ groups:
         expr: kube_deployment_status_replicas_available == 0 or kube_statefulset_status_replicas_ready == 0 or rollout_info_replicas_available == 0
         for: 3m
       - alert: New version refused
-        expr: rollout_info{phase=~"Degraded|Error"} == 1
+        expr: rollout_info{phase=~"Abort|Error|Timeout|InvalidSpec"} == 1
         for: 1m
       - alert: Keeps restarting
         expr: sum by (namespace, pod) (increase(kube_pod_container_status_restarts_total[15m])) > 2

@@ -487,14 +487,14 @@ spec:
       interval: 15s
       count: 4
       failureLimit: 1
-      # Less than 5% of the requests. No numbers at all means that nothing proves that it works.
-      successCondition: len(result) > 0 && result[0] < 0.05
+      # At most 5 errors for every 100 good answers. No good answer at all gives no result: refused.
+      successCondition: len(result) > 0 && result[0] <= 0.05
       provider:
         prometheus:
           address: http://prometheus.monitoring:9090
           query: |
             (sum(axum_http_requests_total{service="read-service", env="staging", version="{{args.version}}", status=~"5.."}) or vector(0))
-              / (sum(axum_http_requests_total{service="read-service", env="staging", version="{{args.version}}"}) > 0)
+              / (sum(axum_http_requests_total{service="read-service", env="staging", version="{{args.version}}", status=~"2.."}) > 0)
 ---
 # Source: services/templates/service.yaml
 apiVersion: argoproj.io/v1alpha1

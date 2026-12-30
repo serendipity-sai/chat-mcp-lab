@@ -15,8 +15,8 @@ tests:
       - { series: 'kube_pod_status_phase{namespace="prod", pod="finished", phase="Succeeded"}', values: "1x40" }
       - { series: 'kube_deployment_status_replicas_available{namespace="prod", deployment="ui"}', values: "0x40" }
       - { series: 'rollout_info_replicas_available{namespace="prod", name="read-service"}', values: "2x40" }
-      - { series: 'rollout_info{namespace="prod", name="read-service", phase="Healthy"}', values: "1x40" }
-      - { series: 'rollout_info{namespace="staging", name="read-service", phase="Degraded"}', values: "1x40" }
+      - { series: 'rollout_info{namespace="prod", name="read-service", phase="Completed"}', values: "1x40" }
+      - { series: 'rollout_info{namespace="staging", name="read-service", phase="Abort"}', values: "1x40" }
       - { series: 'kube_statefulset_status_replicas_ready{namespace="prod", statefulset="db"}', values: "1x40" }
       - { series: 'kube_pod_container_status_restarts_total{namespace="prod", pod="crashing"}', values: "0+1x40" }
       - { series: 'axum_http_requests_total{env="prod", service="read-service", status="500"}', values: "0+1x40" }
