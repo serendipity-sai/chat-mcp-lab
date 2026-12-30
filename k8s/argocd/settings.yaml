@@ -15,6 +15,9 @@ data:
     - apiGroups: [networking.k8s.io]
       kinds: [NetworkPolicy]
       clusters: ["*"]
+    - apiGroups: [autoscaling]
+      kinds: [HorizontalPodAutoscaler]
+      clusters: ["*"]
 ---
 apiVersion: v1
 kind: ConfigMap
