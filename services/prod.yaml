@@ -1,3 +1,7 @@
 # Only what is different in prod.
 services:
-  ui: { nodePort: 30200 }
+  ui:
+    nodePort: 30200
+    scale: { min: 2 } # if one copy stops, the other still answers
+  read-service:
+    scale: { min: 2 }

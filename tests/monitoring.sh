@@ -25,7 +25,9 @@ yes() { ask "$1" | grep -c '=>' || true; } # 1 if the condition holds, else 0
 ask() { k -n monitoring exec prometheus-0 -- promtool query instant http://localhost:9090 "$1"; }
 for _ in $(seq 24); do down=$(ask 'up == 0'); [ -z "$down" ] && break; sleep 5; done
 check "every source delivers numbers" "" "$down"
-for job in app:6 database:2 pods:1 usage:1 computer:1 argocd:1; do
+# Per service, because the number of copies changes.
+check "every Rust service, in staging and prod" 1 "$(yes 'count(count by (env, service) (up{job="app"} == 1)) == 6')"
+for job in database:2 pods:1 usage:1 computer:1 argocd:1; do
     check "sources of kind ${job%:*}" 1 "$(yes "count(up{job=\"${job%:*}\"} == 1) == ${job#*:}")"
 done
 check "it can log in to both databases" 1 "$(yes 'sum(pg_up) == 2')"
@@ -54,6 +56,10 @@ for env in staging prod; do
     check "it uses TLS 1.3 in $env" 1 "$(k -n $env exec db-0 -- psql -U postgres -d chat -Atc \
         "SELECT count(DISTINCT version) FROM pg_stat_ssl JOIN pg_stat_activity USING (pid) WHERE usename = 'chat_monitor' AND client_addr IS NOT NULL AND version = 'TLSv1.3'")"
 done
+check "prometheus may find pods in prod" yes \
+    "$(k auth can-i list pods -n prod --as system:serviceaccount:monitoring:prometheus 2>/dev/null || true)"
+check "prometheus may not find pods elsewhere" no \
+    "$(k auth can-i list pods -n argocd --as system:serviceaccount:monitoring:prometheus 2>/dev/null || true)"
 for who in prometheus kube-state-metrics; do
     for what in "get secrets" "create pods/exec" "delete pods" "get configmaps"; do
         # shellcheck disable=SC2086

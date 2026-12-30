@@ -21,8 +21,11 @@ refused 4 "a service without a port is refused" "port" 'services: { x1: { image:
 refused 5 "an unknown database login is refused" "database" 'services: { x1: { image: a, port: 80, database: admin } }' &
 refused 6 "too many copies are refused" "replicas" 'services: { x1: { image: a, port: 80, replicas: 50 } }' &
 refused 7 "a service named like the database is refused" "both a service and a database" 'services: { db: { image: a, port: 80 } }' &
+refused 8 "scaling to too many copies is refused" "scale" 'services: { x1: { image: a, port: 80, scale: { min: 1, max: 50 } } }' &
+refused 9 "scaling from more to fewer is refused" "more than scale.max" 'services: { x1: { image: a, port: 80, scale: { min: 3, max: 2 } } }' &
+refused 10 "both a fixed number and scaling is refused" "both replicas and scale" 'services: { x1: { image: a, port: 80, replicas: 2, scale: { min: 1, max: 2 } } }' &
 wait
-cat "$dir"/[1-7]
+cat "$dir"/[1-9] "$dir"/10
 
 for env in staging prod; do
     # The label is not used: this is a way to turn YAML into JSON without a cluster.

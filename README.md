@@ -116,6 +116,7 @@ scripts/k8s-up.sh   # create the cluster and Argo CD, which runs the app in stag
 tests/k8s.sh        # check staging: it works, and what should be blocked is blocked
 tests/k8s.sh prod   # the same for prod
 tests/monitoring.sh # check the monitoring
+tests/scaling.sh    # keep staging busy for 90 seconds: does it get more copies?
 ```
 
 Staging is at http://localhost:3100. It has its own database, passwords and certificates.
@@ -181,6 +182,24 @@ the cluster. CI refuses generated files that are out of date. What is different 
 
 A new image also has to be added to the build (`.github/workflows/ci.yml`, `scripts/join-images.sh`,
 `scripts/release.sh`) and to `images` in `k8s/*/kustomization.yaml`, and a new secret to `scripts/k8s-secrets.sh`.
+
+### More copies when busy
+
+```yaml
+    scale: { min: 1, max: 3 }
+```
+
+metrics-server measures how busy each pod is. If the average passes 70% of the processor time a copy
+asks for, Kubernetes starts more copies. After about 5 quiet minutes it stops them again. In prod, `ui`
+and `read-service` always have at least 2, so one can stop without an outage. They all run on this one
+computer, so this does not help if the computer itself stops.
+
+Use it only for services that remember nothing between requests. `mcp-server` remembers its sessions
+and the database its data, so they have one copy. Each copy of a Rust service opens up to 5 database
+connections, and Postgres allows 100.
+
+`k8s/metrics-server.yaml` and the files called `*-access.yaml` need more rights than Argo CD has. After
+changing them, run `scripts/k8s-up.sh` before merging.
 
 ### Monitoring
 
