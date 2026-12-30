@@ -54,9 +54,16 @@ jobs:
       - run: pip install -r requirements.txt pytest==9.2.0
       - run: python -m pytest -v
 
+  # Once per processor type: amd64 (Intel and AMD) and arm64 (Raspberry Pi, newer Macs).
   e2e:
-    name: Whole app, end to end
-    runs-on: ubuntu-latest
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false # if one fails, still show whether the other works
+      matrix:
+        include: # GitHub's rule for main asks for the first name exactly
+          - { name: "Whole app, end to end", runner: ubuntu-latest }
+          - { name: "Whole app, end to end (arm64)", runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
@@ -73,12 +80,42 @@ jobs:
         run: docker compose logs --tail 100
 
   # Only after a merge to main, and only if every check above passed.
-  publish:
-    name: Publish images, update staging, offer a release
+  # Each processor type is built on its own kind of machine, then "publish" joins them.
+  images:
+    name: Build images (${{ matrix.arch }})
     if: github.event_name == 'push'
     needs: [secrets, backend, mcp-server, e2e]
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-latest }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    env:
+      REPO: ghcr.io/${{ github.repository_owner }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and push the images, named after this commit and processor type
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for part in backend mcp-server ui; do
+            image=$REPO/chat-$part:$GITHUB_SHA-${{ matrix.arch }}
+            docker build --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$image" "$part"
+            docker push "$image"
+          done
+
+  publish:
+    name: Publish images, update staging, offer a release
+    needs: [images]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions: # this job only; everything else stays read-only
       contents: write # the staging and release branches
       pull-requests: write # the release pull request
@@ -87,17 +124,13 @@ jobs:
       REPO: ghcr.io/${{ github.repository_owner }}
     steps:
       - uses: actions/checkout@v7
-      - name: Build and push the images, named after this commit
+      # One name for both: each computer downloads the one for its own processor.
+      - name: Join the amd64 and arm64 images under this commit's name
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          for part in backend mcp-server ui; do
-            image=$REPO/chat-$part:$GITHUB_SHA
-            docker build --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-              --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$image" "$part"
-            docker push "$image"
-          done
+          scripts/join-images.sh
       # The staging branch is main plus one commit that names the new images.
       # Argo CD will watch it. People never edit it, so replacing it is safe.
       - name: Point the staging branch at the new images
