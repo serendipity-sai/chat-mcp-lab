@@ -1,0 +1,4 @@
+apiVersion: v2
+name: services
+description: Turns services.yaml into Deployments, Services and network rules.
+version: 1.0.0

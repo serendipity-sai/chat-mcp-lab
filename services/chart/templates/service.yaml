@@ -1,0 +1,107 @@
+{{- range $name, $s := .Values.services }}
+{{- $user := $s.user | default 65534 }}
+{{- $ownMetrics := and $s.metricsPort (ne (int $s.metricsPort) (int $s.port)) }}
+{{- $files := deepCopy ($s.files | default dict) }}
+{{- if $s.database }}{{ $_ := set $files "/certs" (dict "configMap" "ca") }}{{ end }}
+{{- $usesSecretFiles := false }}
+{{- range $files }}{{ if .secret }}{{ $usesSecretFiles = true }}{{ end }}{{ end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+spec:
+  {{- if $s.nodePort }}
+  type: NodePort
+  {{- end }}
+  selector: { app: {{ $name }} }
+  ports:
+    - port: {{ $s.port }}
+      {{- if $s.nodePort }}
+      nodePort: {{ $s.nodePort }}
+      {{- end }}
+      {{- if $ownMetrics }}
+      name: http
+    - port: {{ $s.metricsPort }}
+      name: metrics
+      {{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+spec:
+  replicas: {{ $s.replicas | default 1 }} # stated, so that Argo CD also undoes scaling by hand
+  selector: { matchLabels: { app: {{ $name }} } }
+  template:
+    metadata: { labels: { app: {{ $name }} } }
+    spec:
+      automountServiceAccountToken: false # no access to the Kubernetes API
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ $user }}
+        runAsGroup: {{ $user }}
+        {{- if $usesSecretFiles }}
+        fsGroup: {{ $user }}
+        {{- end }}
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: {{ $name }}
+          image: {{ if contains "/" $s.image }}{{ $s.image }}{{ else }}{{ $.Values.registry }}/{{ $s.image }}{{ end }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          {{- if or $s.env $s.secretEnv $s.database }}
+          env:
+            {{- range $key, $value := $s.env }}
+            - { name: {{ $key }}, value: {{ $value | quote }} }
+            {{- end }}
+            {{- if $s.database }}
+            - name: DATABASE_URL
+              valueFrom: { secretKeyRef: { name: {{ if eq $s.database "write" }}db-writer{{ else }}db-reader{{ end }}, key: url } }
+            {{- end }}
+            {{- range $key, $from := $s.secretEnv }}
+            - name: {{ $key }}
+              valueFrom: { secretKeyRef: { name: {{ $from.secret }}, key: {{ $from.key }} } }
+            {{- end }}
+          {{- end }}
+          ports:
+            - containerPort: {{ $s.port }}
+            {{- if $ownMetrics }}
+            - containerPort: {{ $s.metricsPort }}
+            {{- end }}
+          readinessProbe:
+            {{- if $s.health }}
+            httpGet: { path: {{ $s.health }}, port: {{ $s.port }} }
+            {{- else }}
+            tcpSocket: { port: {{ $s.port }} }
+            {{- end }}
+            periodSeconds: 3
+          {{- with $s.limits }}
+          resources:
+            limits: { cpu: {{ .cpu | quote }}, memory: {{ .memory }} }
+          {{- end }}
+          {{- if or $files $s.writable }}
+          volumeMounts:
+            {{- range $folder, $_ := $files }}
+            - { name: {{ $folder | trimPrefix "/" | replace "/" "-" }}, mountPath: {{ $folder }} }
+            {{- end }}
+            {{- range $s.writable }}
+            - { name: {{ trimPrefix "/" . | replace "/" "-" }}, mountPath: {{ . }} }
+            {{- end }}
+      volumes:
+        {{- range $folder, $from := $files }}
+        - name: {{ $folder | trimPrefix "/" | replace "/" "-" }}
+          {{- if $from.secret }}
+          secret: { secretName: {{ $from.secret }}, defaultMode: 0440 }
+          {{- else }}
+          configMap: { name: {{ $from.configMap }} }
+          {{- end }}
+        {{- end }}
+        {{- range $s.writable }}
+        - { name: {{ trimPrefix "/" . | replace "/" "-" }}, emptyDir: {} }
+        {{- end }}
+          {{- end }}
+{{- end }}

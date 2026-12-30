@@ -1,0 +1,91 @@
+# What runs in every environment. Change this file, then run scripts/render-services.sh:
+# it writes the Kubernetes files that Argo CD reads. services/staging.yaml and
+# services/prod.yaml hold only what is different there.
+#
+#   image         what to run; a name without "/" is one of ours
+#   port          where it answers
+#   metricsPort   where Prometheus may fetch numbers
+#   health        page that says it is ready; without it, an open port is enough
+#   database      read or write: gives it that database login, and a way to the database
+#   calls         the only things it may connect to; everything else is blocked
+#   env           settings; secretEnv takes them from a Secret
+#   files         folders filled from a configMap or a secret
+#   writable      folders it may write to; everything else is read-only
+#   user          the user number it runs as, if not "nobody"
+#   replicas      how many copies, if not 1
+#   limits        cpu and memory, if not the default
+#   nodePort      opens it to this computer
+services:
+  ui:
+    image: chat-ui
+    port: 80
+    health: /
+    calls: [user-service, read-service, write-service]
+    user: 101 # "nginx" in this image
+    writable: [/var/cache/nginx, /run]
+
+  # The same Rust image three times, with a different SERVICE and database login.
+  user-service:
+    image: chat-backend
+    port: 8080
+    metricsPort: 9100
+    health: /health
+    database: write
+    env: { SERVICE: user }
+
+  write-service:
+    image: chat-backend
+    port: 8080
+    metricsPort: 9100
+    health: /health
+    database: write
+    env: { SERVICE: write }
+
+  read-service:
+    image: chat-backend
+    port: 8080
+    metricsPort: 9100
+    health: /health
+    database: read
+    env: { SERVICE: read }
+
+  # Not published outside the cluster. To use it from this computer:
+  #   kubectl --context k3d-chat -n staging port-forward deploy/mcp-server 8000:8000
+  mcp-server:
+    image: chat-mcp-server
+    port: 8000
+    calls: [read-service]
+    env:
+      HOST: 0.0.0.0
+      READ_SERVICE_URL: http://read-service:8080
+      TLS_CERT: /certs/tls.crt
+      TLS_KEY: /certs/tls.key
+    secretEnv:
+      MCP_TOKEN: { secret: mcp-token, key: token }
+    files:
+      /certs: { secret: mcp-server-tls }
+
+  # Turns Postgres statistics into numbers for Prometheus. Its login, chat_monitor,
+  # sees statistics only: it cannot read users or messages.
+  db-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.21.1@sha256:a88794758ad461c75f3825b51cde4bde730bdff04b3b24d00efe14217e41f615
+    port: 9187
+    metricsPort: 9187
+    health: /
+    calls: [db]
+    env:
+      DATA_SOURCE_URI: db/chat?sslmode=verify-full&sslrootcert=/certs/ca.crt
+      DATA_SOURCE_USER: chat_monitor
+      DATA_SOURCE_PASS_FILE: /secrets/password
+    files:
+      /certs: { configMap: ca }
+      /secrets: { secret: db-monitor }
+    limits: { cpu: 250m, memory: 128Mi }
+
+# Not made from the template (see k8s/base/db.yaml), but services may call it.
+databases:
+  db: { port: 5432 }
+
+# Run by hand, so only the network rules are made for them.
+clients:
+  agent: { calls: [mcp-server] }

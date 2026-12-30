@@ -142,8 +142,8 @@ To go back, press "Revert" on that pull request and merge the result. This does 
 | Lock | Where |
 |---|---|
 | Ports open on this computer only | `k8s/cluster.yaml` |
-| No root, no extra privileges, read-only files | `k8s/namespaces.yaml`, `k8s/base/lockdown.yaml` |
-| All traffic blocked except the listed paths; no internet | `k8s/base/network-policies.yaml` |
+| No root, no extra privileges, read-only files | `k8s/namespaces.yaml`, `services/chart`, `k8s/base/lockdown.yaml` (database) |
+| All traffic blocked except the listed paths; no internet | `k8s/base/network-policies.yaml`, `calls` in `services/services.yaml` |
 | Each program gets only the secrets it needs | `scripts/k8s-secrets.sh` |
 | Argo CD deploys this repo only, and cannot read the secrets | `k8s/argocd-access.yaml`, `k8s/argocd-apps.yaml` |
 | Limits on memory, CPU and disk | `k8s/base/limits.yaml` |
@@ -154,6 +154,33 @@ kubectl --context k3d-chat -n staging get pods
 k3d cluster stop chat     # and later: k3d cluster start chat
 k3d cluster delete chat   # deletes the staging data too
 ```
+
+### Change or add a service
+
+`services/services.yaml` says what each service needs. The explanation of every setting is at the top of that file.
+
+```yaml
+  search-service:
+    image: chat-backend
+    port: 8080
+    health: /health
+    database: read
+    env: { SERVICE: search }
+```
+
+If another service should reach it, add its name to that one's `calls`. Then run:
+
+```sh
+scripts/render-services.sh   # writes k8s/staging/services.yaml and k8s/prod/services.yaml
+tests/services.sh            # mistakes are refused, everything is locked down
+```
+
+Commit both the change and the generated files: the pull request then shows exactly what will change in
+the cluster. CI refuses generated files that are out of date. What is different per environment goes in
+`services/staging.yaml` or `services/prod.yaml`.
+
+A new image also has to be added to the build (`.github/workflows/ci.yml`, `scripts/join-images.sh`,
+`scripts/release.sh`) and to `images` in `k8s/*/kustomization.yaml`, and a new secret to `scripts/k8s-secrets.sh`.
 
 ### Monitoring
 

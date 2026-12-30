@@ -1,13 +1,10 @@
-# The whole app, for any environment. k8s/staging adds what is specific to staging.
+# What every environment shares: the database, the limits and the blocked network.
+# The services are in services.yaml next to each environment, made from services/.
 # The Secrets are not here: scripts/k8s-secrets.sh creates them inside the cluster.
 resources:
   - ../../db
   - ../../db-config
   - db.yaml
-  - backend.yaml
-  - mcp-server.yaml
-  - ui.yaml
-  - db-exporter.yaml
   - network-policies.yaml
   - limits.yaml
 patches:
