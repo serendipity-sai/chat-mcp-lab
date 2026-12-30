@@ -69,8 +69,8 @@ import socket, sys
 try: socket.create_connection((sys.argv[1], int(sys.argv[2])), 3); print('open')
 except OSError: print('blocked')" "$2" "$3"
 }
-from_bash() { # from_bash DEPLOYMENT HOST PORT
-    k exec "deploy/$1" -- timeout 3 bash -c "</dev/tcp/$2/$3" 2>/dev/null && echo open || echo blocked
+from_bash() { # from_bash SERVICE HOST PORT
+    k exec "$(k get pod -l "app=$1" --field-selector status.phase=Running -o name | head -1)" -- timeout 3 bash -c "</dev/tcp/$2/$3" 2>/dev/null && echo open || echo blocked
 }
 db=$(ip db) read=$(ip read-service) write=$(ip write-service) mcp=$(ip mcp-server)
 kube=$(kubectl --context k3d-chat get service kubernetes -o jsonpath='{.spec.clusterIP}')
@@ -124,6 +124,13 @@ check "Secrets are encrypted on disk" 1 \
     "$(docker exec k3d-chat-server-0 k3s secrets-encrypt status | grep -c 'Encryption Status: Enabled')"
 check "ports are open on this computer only" "" \
     "$(docker ps --filter label=k3d.cluster=chat --format '{{.Ports}}' | tr ',' '\n' | grep -- '->' | grep -v '127\.0\.0\.1:' || true)"
+
+echo "# rollouts"
+check "read-service runs a tested version" Healthy "$(k get rollout read-service -o jsonpath='{.status.phase}' 2>/dev/null)"
+for what in "get secrets" "create pods" "create jobs" "create rolebindings"; do
+    # shellcheck disable=SC2086
+    check "Argo Rollouts may not $what" no "$(k auth can-i $what --as system:serviceaccount:argo-rollouts:argo-rollouts 2>/dev/null || true)"
+done
 
 echo "# scaling"
 for name in ui read-service; do

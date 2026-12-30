@@ -117,6 +117,7 @@ tests/k8s.sh        # check staging: it works, and what should be blocked is blo
 tests/k8s.sh prod   # the same for prod
 tests/monitoring.sh # check the monitoring
 tests/scaling.sh    # keep staging busy for 90 seconds: does it get more copies?
+tests/rollout.sh    # release a broken version in staging: is it refused?
 ```
 
 Staging is at http://localhost:3100. It has its own database, passwords and certificates.
@@ -148,6 +149,7 @@ To go back, press "Revert" on that pull request and merge the result. This does 
 | Each program gets only the secrets it needs | `scripts/k8s-secrets.sh` |
 | Argo CD deploys this repo only, and cannot read the secrets | `k8s/argocd-access.yaml`, `k8s/argocd-apps.yaml` |
 | Limits on memory, CPU and disk | `k8s/base/limits.yaml` |
+| Argo Rollouts changes staging and prod only, and cannot read the app's secrets | `k8s/rollouts/access.yaml` |
 | Monitoring is read-only: no secrets, no messages, no internet | `k8s/monitoring-access.yaml`, `k8s/monitoring/network-policies.yaml` |
 
 ```sh
@@ -198,8 +200,29 @@ Use it only for services that remember nothing between requests. `mcp-server` re
 and the database its data, so they have one copy. Each copy of a Rust service opens up to 5 database
 connections, and Postgres allows 100.
 
-`k8s/metrics-server.yaml` and the files called `*-access.yaml` need more rights than Argo CD has. After
+`k8s/metrics-server.yaml`, `k8s/rollouts` and the files called `*-access.yaml` need more rights than Argo CD has. After
 changing them, run `scripts/k8s-up.sh` before merging.
+
+### Try a new version on one copy first
+
+```yaml
+    rollout: { check: /stats }
+```
+
+[Argo Rollouts](https://argoproj.github.io/rollouts) starts one copy of a new version next to the old ones. For about
+2 minutes it asks that copy for the `check` page, and Prometheus counts the errors that real users get
+from it. If both are fine, the rest follows. If not, the new copy stops, the old version stays, and the
+dashboard shows "New version refused". `read-service` works this way.
+
+While a version is being tried, it gets about a third of the requests in prod and half in staging. If it
+is broken, those requests fail until it is refused. Changes to the database are not undone.
+
+To go on after a refusal, merge a fix (or, for prod, revert the release). If the version was fine and
+something else was wrong, try it again:
+
+```sh
+kubectl --context k3d-chat -n staging patch rollout read-service --subresource status --type merge -p '{"status":{"abort":false}}'
+```
 
 ### Monitoring
 

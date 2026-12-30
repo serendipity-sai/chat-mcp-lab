@@ -29,7 +29,7 @@ metadata:
 spec:
   podSelector: { matchLabels: { app: {{ $name }} } }
   policyTypes: [Ingress, Egress]
-  {{- if or $callers $s.nodePort $s.metricsPort }}
+  {{- if or $callers $s.nodePort $s.metricsPort $s.rollout }}
   ingress:
     {{- if $callers }}
     - from:
@@ -47,6 +47,12 @@ spec:
         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
           podSelector: { matchLabels: { app: prometheus } }
       ports: [{ port: {{ $s.metricsPort }} }]
+    {{- end }}
+    {{- if $s.rollout }}
+    - from: # it tests each new version
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: argo-rollouts } }
+          podSelector: { matchLabels: { app: argo-rollouts } }
+      ports: [{ port: {{ $s.port }} }]
     {{- end }}
   {{- end }}
   {{- if $list }}

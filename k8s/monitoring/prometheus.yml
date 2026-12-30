@@ -13,6 +13,13 @@ scrape_configs:
       - { source_labels: [__meta_kubernetes_namespace], target_label: env }
       - { source_labels: [__meta_kubernetes_pod_label_app], target_label: service }
       - { source_labels: [__meta_kubernetes_pod_name], target_label: pod }
+      - { source_labels: [__meta_kubernetes_pod_label_rollouts_pod_template_hash], target_label: version }
+
+  - job_name: rollouts # is a new version being tried, or refused?
+    honor_labels: true
+    static_configs: [{ targets: ["argo-rollouts.argo-rollouts:8090"] }]
+    metric_relabel_configs:
+      - { source_labels: [__name__], regex: rollout_info.*, action: keep }
 
   - job_name: database
     static_configs:

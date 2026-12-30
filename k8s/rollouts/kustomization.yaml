@@ -1,0 +1,10 @@
+# Argo Rollouts: lets a new version in on one copy first, and goes back if it fails.
+# Applied by hand (scripts/k8s-up.sh), because it needs more rights than Argo CD has.
+resources:
+  - https://raw.githubusercontent.com/argoproj/argo-rollouts/v1.11.0/manifests/crds/rollout-crd.yaml
+  - https://raw.githubusercontent.com/argoproj/argo-rollouts/v1.11.0/manifests/crds/analysis-run-crd.yaml
+  - https://raw.githubusercontent.com/argoproj/argo-rollouts/v1.11.0/manifests/crds/analysis-template-crd.yaml
+  - https://raw.githubusercontent.com/argoproj/argo-rollouts/v1.11.0/manifests/crds/cluster-analysis-template-crd.yaml
+  - https://raw.githubusercontent.com/argoproj/argo-rollouts/v1.11.0/manifests/crds/experiment-crd.yaml
+  - controller.yaml
+  - access.yaml

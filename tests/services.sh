@@ -24,14 +24,15 @@ refused 7 "a service named like the database is refused" "both a service and a d
 refused 8 "scaling to too many copies is refused" "scale" 'services: { x1: { image: a, port: 80, scale: { min: 1, max: 50 } } }' &
 refused 9 "scaling from more to fewer is refused" "more than scale.max" 'services: { x1: { image: a, port: 80, scale: { min: 3, max: 2 } } }' &
 refused 10 "both a fixed number and scaling is refused" "both replicas and scale" 'services: { x1: { image: a, port: 80, replicas: 2, scale: { min: 1, max: 2 } } }' &
+refused 11 "a rollout that cannot be measured is refused" "rollout needs" 'services: { x1: { image: a, port: 80, rollout: { check: / } } }' &
 wait
-cat "$dir"/[1-9] "$dir"/10
+cat "$dir"/[1-9] "$dir"/1[01]
 
 for env in staging prod; do
     # The label is not used: this is a way to turn YAML into JSON without a cluster.
     kubectl kustomize k8s/$env | kubectl label --local -f - to=json -o json |
         jq -rs --arg env $env '
-        [.[] | if .kind == "List" then .items[] else . end | select(.kind | IN("Deployment", "StatefulSet"))
+        [.[] | if .kind == "List" then .items[] else . end | select(.kind | IN("Deployment", "StatefulSet", "Rollout"))
          | {name: .metadata.name, pod: .spec.template.spec}] as $all
         | [$all[] | select((.pod | .securityContext.runAsNonRoot and .automountServiceAccountToken == false
              and .securityContext.seccompProfile.type == "RuntimeDefault"

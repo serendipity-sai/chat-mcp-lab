@@ -5,6 +5,7 @@
 {{- if $s.database }}{{ $_ := set $files "/certs" (dict "configMap" "ca") }}{{ end }}
 {{- $usesSecretFiles := false }}
 {{- range $files }}{{ if .secret }}{{ $usesSecretFiles = true }}{{ end }}{{ end }}
+{{- if and $s.rollout (not (and $s.scale $s.metricsPort)) }}{{ fail (printf "%s: rollout needs scale and metricsPort" $name) }}{{ end }}
 {{- if $s.scale }}
 {{- if $s.replicas }}{{ fail (printf "%s has both replicas and scale" $name) }}{{ end }}
 {{- if gt (int $s.scale.min) (int $s.scale.max) }}{{ fail (printf "%s: scale.min is more than scale.max" $name) }}{{ end }}
@@ -29,12 +30,74 @@ spec:
     - port: {{ $s.metricsPort }}
       name: metrics
       {{- end }}
+{{- if $s.rollout }}
 ---
-apiVersion: apps/v1
-kind: Deployment
+# Reaches only the new version while it is being tried (Argo Rollouts points it there).
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-new
+spec:
+  selector: { app: {{ $name }} }
+  ports: [{ port: {{ $s.port }} }]
+---
+# Asks the new version itself, and looks at the answers that real users get from it.
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
 metadata:
   name: {{ $name }}
 spec:
+  args: [{ name: version }]
+  metrics:
+    - name: it-answers
+      initialDelay: 15s # until "-new" really leads to the new version
+      interval: 10s
+      count: 9
+      consecutiveErrorLimit: 1 # any answer but 200 is an "error" here
+      provider:
+        web:
+          url: http://{{ $name }}-new.{{ $.Release.Namespace }}:{{ $s.port }}{{ $s.rollout.check }}
+          timeoutSeconds: 5
+          headers: [{ key: Connection, value: close }] # a connection kept open could still lead to the old one
+    - name: few-errors
+      initialDelay: 60s # until Prometheus has seen it
+      interval: 15s
+      count: 4
+      failureLimit: 1
+      # At most 5 errors for every 100 good answers. No good answer at all gives no result: refused.
+      successCondition: len(result) > 0 && result[0] <= 0.05
+      provider:
+        prometheus:
+          address: http://prometheus.monitoring:9090
+          query: |
+            (sum(axum_http_requests_total{service="{{ $name }}", env="{{ $.Release.Namespace }}", version="{{ "{{args.version}}" }}", status=~"5.."}) or vector(0))
+              / (sum(axum_http_requests_total{service="{{ $name }}", env="{{ $.Release.Namespace }}", version="{{ "{{args.version}}" }}", status=~"2.."}) > 0)
+{{- end }}
+---
+{{- if $s.rollout }}
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+{{- else }}
+apiVersion: apps/v1
+kind: Deployment
+{{- end }}
+metadata:
+  name: {{ $name }}
+spec:
+  {{- if $s.rollout }}
+  progressDeadlineSeconds: 300
+  progressDeadlineAbort: true # a new version that never gets ready is refused too
+  strategy:
+    canary:
+      canaryService: {{ $name }}-new
+      maxSurge: 1
+      maxUnavailable: 0
+      steps:
+        - setWeight: 30 # one copy
+        - analysis:
+            templates: [{ templateName: {{ $name }} }]
+            args: [{ name: version, valueFrom: { podTemplateHashValue: Latest } }]
+  {{- end }}
   {{- if not $s.scale }}
   replicas: {{ $s.replicas | default 1 }} # stated, so that Argo CD also undoes scaling by hand
   {{- end }}
@@ -125,7 +188,7 @@ kind: HorizontalPodAutoscaler
 metadata:
   name: {{ $name }}
 spec:
-  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: {{ $name }} }
+  scaleTargetRef: { {{ if $s.rollout }}apiVersion: argoproj.io/v1alpha1, kind: Rollout{{ else }}apiVersion: apps/v1, kind: Deployment{{ end }}, name: {{ $name }} }
   minReplicas: {{ $s.scale.min }}
   maxReplicas: {{ $s.scale.max }}
   metrics:

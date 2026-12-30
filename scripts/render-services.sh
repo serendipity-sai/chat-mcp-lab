@@ -12,7 +12,7 @@ for env in staging prod; do
     {
         echo "# Made by scripts/render-services.sh from services/. Do not edit: change services/ instead."
         docker run --rm --network none -v "$PWD/services:/services:ro" "$helm" \
-            template services /services/chart -f /services/services.yaml -f "/services/$env.yaml"
+            template services /services/chart --namespace $env -f /services/services.yaml -f "/services/$env.yaml"
     } >"$new/$env.yaml"
 done
 for env in staging prod; do
