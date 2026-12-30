@@ -308,7 +308,6 @@ kind: Deployment
 metadata:
   name: read-service
 spec:
-  replicas: 1 # stated, so that Argo CD also undoes scaling by hand
   selector: { matchLabels: { app: read-service } }
   template:
     metadata: { labels: { app: read-service } }
@@ -322,6 +321,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: read-service
+          lifecycle: { preStop: { sleep: { seconds: 5 } } } # until no new requests are sent here
           image: ghcr.io/serendipity-sai/chat-backend
           securityContext:
             allowPrivilegeEscalation: false
@@ -337,6 +337,8 @@ spec:
           readinessProbe:
             httpGet: { path: /health, port: 8080 }
             periodSeconds: 3
+          resources:
+            requests: { cpu: 100m } # "busy" is measured against this
           volumeMounts:
             - { name: certs, mountPath: /certs }
       volumes:
@@ -349,7 +351,6 @@ kind: Deployment
 metadata:
   name: ui
 spec:
-  replicas: 1 # stated, so that Argo CD also undoes scaling by hand
   selector: { matchLabels: { app: ui } }
   template:
     metadata: { labels: { app: ui } }
@@ -363,6 +364,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: ui
+          lifecycle: { preStop: { sleep: { seconds: 5 } } } # until no new requests are sent here
           image: ghcr.io/serendipity-sai/chat-ui
           securityContext:
             allowPrivilegeEscalation: false
@@ -373,6 +375,8 @@ spec:
           readinessProbe:
             httpGet: { path: /, port: 80 }
             periodSeconds: 3
+          resources:
+            requests: { cpu: 100m } # "busy" is measured against this
           volumeMounts:
             - { name: var-cache-nginx, mountPath: /var/cache/nginx }
             - { name: run, mountPath: /run }
@@ -461,3 +465,29 @@ spec:
       volumes:
         - name: certs
           configMap: { name: ca }
+---
+# Source: services/templates/service.yaml
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: read-service
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: read-service }
+  minReplicas: 1
+  maxReplicas: 3
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } }
+---
+# Source: services/templates/service.yaml
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: ui
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: ui }
+  minReplicas: 1
+  maxReplicas: 3
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } }

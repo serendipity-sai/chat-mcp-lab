@@ -13,7 +13,8 @@ kind: ResourceQuota
 metadata: { name: total }
 spec:
   hard:
-    limits.cpu: "6"
-    limits.memory: 3Gi
-    pods: "15"
+    # Enough for every service at its highest "scale", plus one extra copy of each during an update.
+    limits.cpu: "9"
+    limits.memory: 5Gi
+    pods: "20"
     requests.storage: 5Gi
