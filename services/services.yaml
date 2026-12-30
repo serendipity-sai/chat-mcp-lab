@@ -13,6 +13,8 @@
 #   writable      folders it may write to; everything else is read-only
 #   user          the user number it runs as, if not "nobody"
 #   replicas      how many copies, if not 1
+#   scale         instead of replicas: more copies when busy, fewer when quiet. Only for
+#                 services that remember nothing between requests
 #   limits        cpu and memory, if not the default
 #   nodePort      opens it to this computer
 services:
@@ -23,6 +25,7 @@ services:
     calls: [user-service, read-service, write-service]
     user: 101 # "nginx" in this image
     writable: [/var/cache/nginx, /run]
+    scale: { min: 1, max: 3 }
 
   # The same Rust image three times, with a different SERVICE and database login.
   user-service:
@@ -48,6 +51,7 @@ services:
     health: /health
     database: read
     env: { SERVICE: read }
+    scale: { min: 1, max: 3 }
 
   # Not published outside the cluster. To use it from this computer:
   #   kubectl --context k3d-chat -n staging port-forward deploy/mcp-server 8000:8000

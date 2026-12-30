@@ -5,6 +5,10 @@
 {{- if $s.database }}{{ $_ := set $files "/certs" (dict "configMap" "ca") }}{{ end }}
 {{- $usesSecretFiles := false }}
 {{- range $files }}{{ if .secret }}{{ $usesSecretFiles = true }}{{ end }}{{ end }}
+{{- if $s.scale }}
+{{- if $s.replicas }}{{ fail (printf "%s has both replicas and scale" $name) }}{{ end }}
+{{- if gt (int $s.scale.min) (int $s.scale.max) }}{{ fail (printf "%s: scale.min is more than scale.max" $name) }}{{ end }}
+{{- end }}
 ---
 apiVersion: v1
 kind: Service
@@ -31,7 +35,9 @@ kind: Deployment
 metadata:
   name: {{ $name }}
 spec:
+  {{- if not $s.scale }}
   replicas: {{ $s.replicas | default 1 }} # stated, so that Argo CD also undoes scaling by hand
+  {{- end }}
   selector: { matchLabels: { app: {{ $name }} } }
   template:
     metadata: { labels: { app: {{ $name }} } }
@@ -48,6 +54,9 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: {{ $name }}
+          {{- if $s.scale }}
+          lifecycle: { preStop: { sleep: { seconds: 5 } } } # until no new requests are sent here
+          {{- end }}
           image: {{ if contains "/" $s.image }}{{ $s.image }}{{ else }}{{ $.Values.registry }}/{{ $s.image }}{{ end }}
           securityContext:
             allowPrivilegeEscalation: false
@@ -79,9 +88,14 @@ spec:
             tcpSocket: { port: {{ $s.port }} }
             {{- end }}
             periodSeconds: 3
-          {{- with $s.limits }}
+          {{- if or $s.limits $s.scale }}
           resources:
+            {{- with $s.limits }}
             limits: { cpu: {{ .cpu | quote }}, memory: {{ .memory }} }
+            {{- end }}
+            {{- if $s.scale }}
+            requests: { cpu: 100m } # "busy" is measured against this
+            {{- end }}
           {{- end }}
           {{- if or $files $s.writable }}
           volumeMounts:
@@ -104,4 +118,18 @@ spec:
         - { name: {{ trimPrefix "/" . | replace "/" "-" }}, emptyDir: {} }
         {{- end }}
           {{- end }}
+{{- if $s.scale }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ $name }}
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: {{ $name }} }
+  minReplicas: {{ $s.scale.min }}
+  maxReplicas: {{ $s.scale.max }}
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } }
+{{- end }}
 {{- end }}

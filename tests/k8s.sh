@@ -125,6 +125,13 @@ check "Secrets are encrypted on disk" 1 \
 check "ports are open on this computer only" "" \
     "$(docker ps --filter label=k3d.cluster=chat --format '{{.Ports}}' | tr ',' '\n' | grep -- '->' | grep -v '127\.0\.0\.1:' || true)"
 
+echo "# scaling"
+for name in ui read-service; do
+    k wait hpa/$name --for=condition=ScalingActive --timeout 60s >/dev/null 2>&1 || true
+    check "Kubernetes can see how busy $name is" True \
+        "$(k get hpa $name -o jsonpath='{.status.conditions[?(@.type=="ScalingActive")].status}' 2>/dev/null)"
+done
+
 echo "# Argo CD"
 argo() { kubectl --context k3d-chat -n argocd "$@"; }
 can() { # can NAMESPACE VERB THING: may the part of Argo CD that deploys do this?
@@ -134,6 +141,7 @@ can() { # can NAMESPACE VERB THING: may the part of Argo CD that deploys do this
 check "$env matches GitHub" "Synced Healthy" \
     "$(argo get application "$env" -o jsonpath='{.status.sync.status} {.status.health.status}')"
 check "it may deploy to $env" yes "$(can "$env" update deployments)"
+check "it may set up scaling in $env" yes "$(can "$env" update horizontalpodautoscalers.autoscaling)"
 check "it cannot read the app's secrets" no "$(can "$env" get secrets)"
 check "it cannot open a shell in the app" no "$(can "$env" create pods/exec)"
 check "it cannot deploy outside staging and prod" no "$(can kube-system create deployments)"

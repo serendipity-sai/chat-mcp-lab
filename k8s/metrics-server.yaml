@@ -1,0 +1,99 @@
+# metrics-server: how busy is each pod right now? Autoscalers ask it every 15 seconds.
+# It needs rights in the whole cluster, so it is applied by hand (scripts/k8s-up.sh) and not by Argo CD.
+# As in k3s itself, with fewer privileges, and it checks the kubelet's certificate.
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: metrics-server, namespace: kube-system }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: "system:metrics-server" }
+rules:
+  - apiGroups: [""]
+    resources: [nodes/metrics]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [pods, nodes]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: "system:metrics-server" }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: "system:metrics-server" }
+subjects: [{ kind: ServiceAccount, name: metrics-server, namespace: kube-system }]
+---
+# The next two let it check who is asking.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: "metrics-server:system:auth-delegator" }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: "system:auth-delegator" }
+subjects: [{ kind: ServiceAccount, name: metrics-server, namespace: kube-system }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: metrics-server-auth-reader, namespace: kube-system }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: extension-apiserver-authentication-reader }
+subjects: [{ kind: ServiceAccount, name: metrics-server, namespace: kube-system }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: metrics-server, namespace: kube-system }
+spec:
+  selector: { k8s-app: metrics-server }
+  ports: [{ port: 443, targetPort: 10250 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: metrics-server, namespace: kube-system }
+spec:
+  replicas: 1
+  selector: { matchLabels: { k8s-app: metrics-server } }
+  template:
+    metadata: { labels: { k8s-app: metrics-server } }
+    spec:
+      serviceAccountName: metrics-server
+      priorityClassName: system-cluster-critical
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: metrics-server
+          image: registry.k8s.io/metrics-server/metrics-server:v0.9.2@sha256:4d9d1c00911c693b5c17f5306c76955822a9c4b822ae6e8d37ff6829b5eadbd1
+          args:
+            - --cert-dir=/tmp
+            - --secure-port=10250
+            - --kubelet-preferred-address-types=InternalIP
+            - --kubelet-use-node-status-port
+            - --kubelet-certificate-authority=/var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+            - --metric-resolution=15s
+          ports: [{ containerPort: 10250 }]
+          readinessProbe:
+            httpGet: { path: /readyz, port: 10250, scheme: HTTPS }
+            periodSeconds: 3
+          livenessProbe:
+            httpGet: { path: /livez, port: 10250, scheme: HTTPS }
+            initialDelaySeconds: 60
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 250m, memory: 128Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts: [{ name: tmp, mountPath: /tmp }]
+      volumes: [{ name: tmp, emptyDir: {} }]
+---
+# Makes Kubernetes pass questions about usage on to it. Its certificate is made anew at each
+# start, so it cannot be checked here (k3s does the same).
+apiVersion: apiregistration.k8s.io/v1
+kind: APIService
+metadata: { name: v1beta1.metrics.k8s.io }
+spec:
+  service: { name: metrics-server, namespace: kube-system }
+  group: metrics.k8s.io
+  version: v1beta1
+  insecureSkipTLSVerify: true
+  groupPriorityMinimum: 100
+  versionPriority: 100
