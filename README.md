@@ -124,6 +124,9 @@ How a change gets there: merge to `main` -> CI tests it, publishes the images an
 `staging` branch -> Argo CD, inside the cluster, sees the branch change and updates the app.
 Nothing on the internet needs a way in to this computer.
 
+Each image is built for amd64 (Intel and AMD) and arm64 (Raspberry Pi, newer Macs) under one name,
+and each computer downloads the one for its own processor.
+
 **Releasing to prod** (http://localhost:3200): CI also opens a pull request called "Release ... to prod".
 Merging it updates the `prod` branch, and Argo CD updates the app with the same images as staging.
 Within an hour, that version gets a name, such as `v0.1.1`: on the images, as a Git tag, and on the
