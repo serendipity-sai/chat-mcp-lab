@@ -24,6 +24,8 @@ spec:
     - { group: apps, kind: StatefulSet }
     - { group: networking.k8s.io, kind: NetworkPolicy }
     - { group: autoscaling, kind: HorizontalPodAutoscaler }
+    - { group: argoproj.io, kind: Rollout }
+    - { group: argoproj.io, kind: AnalysisTemplate }
 ---
 # The staging branch is written by CI after every merge to main.
 apiVersion: argoproj.io/v1alpha1
@@ -38,6 +40,7 @@ spec:
   destination: { server: https://kubernetes.default.svc, namespace: staging }
   syncPolicy:
     automated: { prune: true, selfHeal: true } # also undo changes made by hand
+    syncOptions: [PruneLast=true] # remove old things only when the new ones work
 ---
 # The prod branch only changes when a person merges a release pull request.
 apiVersion: argoproj.io/v1alpha1
@@ -52,6 +55,7 @@ spec:
   destination: { server: https://kubernetes.default.svc, namespace: prod }
   syncPolicy:
     automated: { prune: true, selfHeal: true }
+    syncOptions: [PruneLast=true]
 ---
 # Monitoring follows main directly: it uses ready-made images, so CI has nothing to build.
 apiVersion: argoproj.io/v1alpha1
