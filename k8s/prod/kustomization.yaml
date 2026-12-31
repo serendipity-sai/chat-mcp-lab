@@ -1,6 +1,6 @@
 namespace: prod
 resources: [../base, services.yaml]
 images: # CI replaces "local" in each release. Argo CD reads the prod branch, not main
-  - { name: ghcr.io/serendipity-sai/chat-backend, newTag: f34500f3bb8f4e55faa2eb3729af91c5dbc39b8b }
-  - { name: ghcr.io/serendipity-sai/chat-mcp-server, newTag: f34500f3bb8f4e55faa2eb3729af91c5dbc39b8b }
-  - { name: ghcr.io/serendipity-sai/chat-ui, newTag: f34500f3bb8f4e55faa2eb3729af91c5dbc39b8b }
+  - { name: ghcr.io/serendipity-sai/chat-backend, newTag: f08092cbfc1de1d7eca76cbd2b85703eb4b61088 }
+  - { name: ghcr.io/serendipity-sai/chat-mcp-server, newTag: f08092cbfc1de1d7eca76cbd2b85703eb4b61088 }
+  - { name: ghcr.io/serendipity-sai/chat-ui, newTag: f08092cbfc1de1d7eca76cbd2b85703eb4b61088 }
