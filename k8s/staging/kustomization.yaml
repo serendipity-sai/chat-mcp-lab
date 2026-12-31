@@ -1,6 +1,6 @@
 namespace: staging
 resources: [../base, services.yaml]
 images: # CI replaces "local" on the staging branch, which is what Argo CD reads
-  - { name: ghcr.io/serendipity-sai/chat-backend, newTag: local }
-  - { name: ghcr.io/serendipity-sai/chat-mcp-server, newTag: local }
-  - { name: ghcr.io/serendipity-sai/chat-ui, newTag: local }
+  - { name: ghcr.io/serendipity-sai/chat-backend, newTag: f08092cbfc1de1d7eca76cbd2b85703eb4b61088 }
+  - { name: ghcr.io/serendipity-sai/chat-mcp-server, newTag: f08092cbfc1de1d7eca76cbd2b85703eb4b61088 }
+  - { name: ghcr.io/serendipity-sai/chat-ui, newTag: f08092cbfc1de1d7eca76cbd2b85703eb4b61088 }
